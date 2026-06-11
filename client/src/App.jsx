@@ -1,31 +1,35 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./auth.jsx";
+import { useT } from "./settings.jsx";
 import Layout from "./components/Layout.jsx";
+import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
+import Subscribe from "./pages/Subscribe.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Course from "./pages/Course.jsx";
 import Assignment from "./pages/Assignment.jsx";
 import FileDownload from "./pages/FileDownload.jsx";
 
-function Protected({ children }) {
+// Visitors see the landing page at "/", logged-in users without an active
+// subscription hit the paywall, subscribers get the app.
+function Gate() {
   const { user, loading } = useAuth();
-  if (loading) return <p style={{ padding: "2rem" }}>Loading…</p>;
-  if (!user) return <Navigate to="/login" replace />;
-  return children;
+  const t = useT();
+  const location = useLocation();
+  if (loading) return <p style={{ padding: "2rem" }}>{t("loading")}</p>;
+  if (!user) {
+    return location.pathname === "/" ? <Landing /> : <Navigate to="/login" replace />;
+  }
+  if (!user.subscription_active) return <Navigate to="/subscribe" replace />;
+  return <Layout />;
 }
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route
-        path="/"
-        element={
-          <Protected>
-            <Layout />
-          </Protected>
-        }
-      >
+      <Route path="/subscribe" element={<Subscribe />} />
+      <Route path="/" element={<Gate />}>
         <Route index element={<Dashboard />} />
         <Route path="courses/:courseId" element={<Course />} />
         <Route path="assignments/:assignmentId" element={<Assignment />} />

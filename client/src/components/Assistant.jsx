@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import { useT } from "../settings.jsx";
 import styles from "./Assistant.module.css";
 
 // Minimal renderer for the assistant's replies: paragraphs, **bold**,
@@ -45,6 +46,7 @@ function Message({ msg }) {
 }
 
 export default function Assistant() {
+  const t = useT();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -91,32 +93,29 @@ export default function Assistant() {
       {open && (
         <div className={styles.panel}>
           <div className={styles.panelHeader}>
-            <span>Desk Assistant</span>
+            <span>{t("assistant_title")}</span>
             <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close assistant">
               ×
             </button>
           </div>
           <div className={styles.messages} ref={scrollRef}>
             {messages.length === 0 && (
-              <p className={styles.hint}>
-                Ask me anything — “find the syllabus file”, “what’s due this
-                week?”, or (teachers) “create a homework for Friday”.
-              </p>
+              <p className={styles.hint}>{t("assistant_hint")}</p>
             )}
             {messages.map((m, i) => (
               <Message key={i} msg={m} />
             ))}
-            {busy && <p className={styles.hint}>Thinking…</p>}
+            {busy && <p className={styles.hint}>{t("thinking")}</p>}
           </div>
           <form className={styles.inputRow} onSubmit={send}>
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask the assistant…"
+              placeholder={t("assistant_ph")}
               disabled={busy}
             />
             <button type="submit" className={styles.send} disabled={busy || !input.trim()}>
-              Send
+              {t("send")}
             </button>
           </form>
         </div>

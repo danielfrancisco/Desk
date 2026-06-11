@@ -1,0 +1,103 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 2rem;
+  text-align: center;
+}
+
+.brand {
+  color: var(--primary);
+  margin-bottom: 0.2rem;
+}
+
+.sub {
+  color: var(--text-muted);
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+}
+
+.price {
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0.5rem 0 0;
+}
+
+.perMonth {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.planList {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 1.4rem;
+  text-align: left;
+}
+.planList li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.planList li::before {
+  content: "✓ ";
+  color: var(--success);
+  font-weight: 700;
+}
+.planList li:last-child {
+  border-bottom: none;
+}
+
+.subscribeBtn {
+  width: 100%;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  font-weight: 600;
+  font-size: 1rem;
+}
+.subscribeBtn:hover {
+  background: var(--brand-dark);
+}
+.subscribeBtn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.demoNote {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 0.8rem 0 0;
+}
+
+.successNote {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.switchUser {
+  margin-top: 1rem;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-decoration: underline;
+}

@@ -6,7 +6,7 @@
 }
 
 .primaryBtn {
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   border: none;
   border-radius: var(--radius);
@@ -14,7 +14,7 @@
   font-weight: 600;
 }
 .primaryBtn:hover {
-  background: var(--primary-dark);
+  background: var(--brand-dark);
 }
 
 .form {

@@ -36,12 +36,12 @@
 }
 
 .tabActive {
-  color: var(--primary);
-  border-bottom-color: var(--primary);
+  color: var(--text);
+  border-bottom-color: var(--brand);
 }
 
 .primaryBtn {
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   border: none;
   border-radius: var(--radius);
@@ -50,7 +50,7 @@
   margin-bottom: 0.75rem;
 }
 .primaryBtn:hover {
-  background: var(--primary-dark);
+  background: var(--brand-dark);
 }
 .primaryBtn:disabled {
   opacity: 0.5;

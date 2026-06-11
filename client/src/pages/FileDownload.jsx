@@ -1,23 +1,25 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { downloadFile } from "../api.js";
+import { useT } from "../settings.jsx";
 
 // Target for /files/:id links produced by the AI assistant — triggers an
 // authenticated download then lets the user go back.
 export default function FileDownload() {
   const { fileId } = useParams();
-  const [status, setStatus] = useState("Downloading…");
+  const t = useT();
+  const [status, setStatus] = useState("downloading");
 
   useEffect(() => {
     downloadFile(fileId)
-      .then(() => setStatus("Download started."))
-      .catch(() => setStatus("Could not download this file (it may not exist or you may not have access)."));
+      .then(() => setStatus("download_started"))
+      .catch(() => setStatus("download_failed"));
   }, [fileId]);
 
   return (
     <div>
-      <p>{status}</p>
-      <Link to="/">← Back to dashboard</Link>
+      <p>{t(status)}</p>
+      <Link to="/">{t("back_dashboard")}</Link>
     </div>
   );
 }

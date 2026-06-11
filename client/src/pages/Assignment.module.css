@@ -55,7 +55,7 @@
 }
 
 .primaryBtn {
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   border: none;
   border-radius: var(--radius);
@@ -64,7 +64,7 @@
   align-self: flex-start;
 }
 .primaryBtn:hover {
-  background: var(--primary-dark);
+  background: var(--brand-dark);
 }
 .primaryBtn:disabled {
   opacity: 0.5;

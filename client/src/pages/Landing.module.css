@@ -1,0 +1,160 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1.5rem;
+  background: var(--brand);
+}
+
+.brand {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.navRight {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.langSwitch {
+  display: flex;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.lang,
+.langActive {
+  border: none;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+}
+.langActive {
+  background: #fff;
+  color: var(--text);
+}
+
+.loginLink {
+  font-weight: 600;
+  color: #fff;
+}
+
+.hero {
+  text-align: center;
+  padding: 4.5rem 1.5rem 3rem;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.hero h1 {
+  font-size: 2.6rem;
+  line-height: 1.15;
+  margin-bottom: 0.8rem;
+}
+
+.sub {
+  color: var(--text-muted);
+  font-size: 1.15rem;
+  margin: 0 0 1.8rem;
+}
+
+.cta {
+  display: inline-block;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+  padding: 0.7rem 1.6rem;
+  border-radius: var(--radius);
+}
+.cta:hover {
+  background: var(--brand-dark);
+  text-decoration: none;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  width: 100%;
+}
+
+.feature {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 1.4rem;
+}
+.feature h3 {
+  color: var(--primary);
+}
+.feature p {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.pricing {
+  text-align: center;
+  padding: 2.5rem 1.5rem 3.5rem;
+}
+
+.priceCard {
+  max-width: 360px;
+  margin: 1rem auto 0;
+  background: var(--surface);
+  border: 2px solid var(--primary);
+  border-radius: 14px;
+  padding: 2rem;
+}
+
+.price {
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.perMonth {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.planList {
+  list-style: none;
+  padding: 0;
+  margin: 1.2rem 0 1.6rem;
+  text-align: left;
+}
+.planList li {
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.planList li::before {
+  content: "✓ ";
+  color: var(--success);
+  font-weight: 700;
+}
+.planList li:last-child {
+  border-bottom: none;
+}
+
+.footer {
+  margin-top: auto;
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--border);
+}

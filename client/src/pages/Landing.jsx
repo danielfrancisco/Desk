@@ -1,0 +1,83 @@
+import { Link } from "react-router-dom";
+import { useAuth } from "../auth.jsx";
+import { useSettings } from "../settings.jsx";
+import { LANGUAGES } from "../i18n.js";
+import Brand from "../components/Brand.jsx";
+import styles from "./Landing.module.css";
+
+const PRICE = "$20";
+
+export default function Landing() {
+  const { user } = useAuth();
+  const { settings, update, t } = useSettings();
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.nav}>
+        <span className={styles.brand}>
+          <Brand />
+        </span>
+        <div className={styles.navRight}>
+          <div className={styles.langSwitch}>
+            {Object.keys(LANGUAGES).map((code) => (
+              <button
+                key={code}
+                className={settings.language === code ? styles.langActive : styles.lang}
+                onClick={() => update({ language: code })}
+              >
+                {code.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <Link to="/login" className={styles.loginLink}>
+            {t("landing_login")}
+          </Link>
+        </div>
+      </header>
+
+      <section className={styles.hero}>
+        <h1>{t("landing_hero")}</h1>
+        <p className={styles.sub}>{t("landing_sub")}</p>
+        {user ? (
+          <Link to="/" className={styles.cta}>
+            {t("go_dashboard")}
+          </Link>
+        ) : (
+          <Link to="/login" className={styles.cta}>
+            {t("landing_cta")}
+          </Link>
+        )}
+      </section>
+
+      <section className={styles.features}>
+        {[1, 2, 3].map((n) => (
+          <div key={n} className={styles.feature}>
+            <h3>{t(`feat${n}_title`)}</h3>
+            <p>{t(`feat${n}_body`)}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className={styles.pricing}>
+        <h2>{t("pricing_title")}</h2>
+        <div className={styles.priceCard}>
+          <p className={styles.price}>
+            {PRICE}
+            <span className={styles.perMonth}>{t("per_month")}</span>
+          </p>
+          <ul className={styles.planList}>
+            <li>{t("plan_feat1")}</li>
+            <li>{t("plan_feat2")}</li>
+            <li>{t("plan_feat3")}</li>
+            <li>{t("plan_feat4")}</li>
+          </ul>
+          <Link to="/login" className={styles.cta}>
+            {t("landing_cta")}
+          </Link>
+        </div>
+      </section>
+
+      <footer className={styles.footer}>Desk — {t("tagline")}</footer>
+    </div>
+  );
+}

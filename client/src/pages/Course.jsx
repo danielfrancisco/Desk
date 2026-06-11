@@ -1,12 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
+import { useSettings } from "../settings.jsx";
+import { fmtDate } from "../i18n.js";
 import styles from "./Course.module.css";
 
 const TABS = ["assignments", "files", "announcements", "people"];
-
-const fmtDate = (d) =>
-  d ? new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "No due date";
 
 const fmtSize = (bytes) => {
   const b = Number(bytes);
@@ -16,6 +15,7 @@ const fmtSize = (bytes) => {
 };
 
 function Assignments({ courseId, isTeacher }) {
+  const { t, lang } = useSettings();
   const [items, setItems] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", instructions: "", type: "homework", points: 100, due_at: "" });
@@ -50,40 +50,40 @@ function Assignments({ courseId, isTeacher }) {
     <div>
       {isTeacher && (
         <button className={styles.primaryBtn} onClick={() => setShowForm(!showForm)}>
-          {showForm ? "Cancel" : "+ New assignment"}
+          {showForm ? t("cancel") : t("new_assignment")}
         </button>
       )}
       {showForm && (
         <form className={styles.stackForm} onSubmit={submit}>
-          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
-          <textarea placeholder="Instructions" rows={3} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} />
+          <input placeholder={t("title_ph")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+          <textarea placeholder={t("instructions_ph")} rows={3} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} />
           <div className={styles.formRow}>
             <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-              <option value="homework">Homework</option>
-              <option value="test">Test</option>
-              <option value="activity">Activity</option>
+              {["homework", "test", "activity"].map((type) => (
+                <option key={type} value={type}>{t(type)}</option>
+              ))}
             </select>
-            <input type="number" min="1" placeholder="Points" value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} />
+            <input type="number" min="1" placeholder={t("points_ph")} value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} />
             <input type="datetime-local" value={form.due_at} onChange={(e) => setForm({ ...form, due_at: e.target.value })} />
           </div>
-          <button className={styles.primaryBtn}>Create</button>
+          <button className={styles.primaryBtn}>{t("create")}</button>
         </form>
       )}
       {error && <p className={styles.error}>{error}</p>}
-      {!items && <p>Loading…</p>}
-      {items?.length === 0 && <p className={styles.empty}>No assignments yet.</p>}
+      {!items && <p>{t("loading")}</p>}
+      {items?.length === 0 && <p className={styles.empty}>{t("no_assignments")}</p>}
       <ul className={styles.list}>
         {items?.map((a) => (
           <li key={a.id} className={styles.listItem}>
             <Link to={`/assignments/${a.id}`} className={styles.itemTitle}>
               {a.title}
             </Link>
-            <span className={`${styles.badge} ${styles[a.type]}`}>{a.type}</span>
+            <span className={`${styles.badge} ${styles[a.type]}`}>{t(a.type)}</span>
             <span className={styles.itemMeta}>
-              {fmtDate(a.due_at)} · {a.points} pts
+              {fmtDate(a.due_at, lang) || t("no_due_date")} · {a.points} {t("pts")}
               {!isTeacher && a.submitted && (
                 <span className={styles.submitted}>
-                  {" "}· {a.grade != null ? `Grade: ${a.grade}` : "Submitted"}
+                  {" "}· {a.grade != null ? `${t("grade")}: ${a.grade}` : t("submitted")}
                 </span>
               )}
             </span>
@@ -95,6 +95,7 @@ function Assignments({ courseId, isTeacher }) {
 }
 
 function Files({ courseId }) {
+  const { t } = useSettings();
   const [items, setItems] = useState(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
@@ -142,23 +143,23 @@ function Files({ courseId }) {
   return (
     <div>
       <form className={styles.formRow} onSubmit={search}>
-        <input placeholder="Search files…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className={styles.primaryBtn}>Search</button>
+        <input placeholder={t("search_files")} value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className={styles.primaryBtn}>{t("search")}</button>
       </form>
 
       <form className={styles.stackForm} onSubmit={uploadFile}>
         <div className={styles.formRow}>
           <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-          <input placeholder="Description (helps search & the AI find it)" value={description} onChange={(e) => setDescription(e.target.value)} />
+          <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
           <button className={styles.primaryBtn} disabled={!file || busy}>
-            {busy ? "Uploading…" : "Upload"}
+            {busy ? t("uploading") : t("upload")}
           </button>
         </div>
       </form>
 
       {error && <p className={styles.error}>{error}</p>}
-      {!items && <p>Loading…</p>}
-      {items?.length === 0 && <p className={styles.empty}>No files found.</p>}
+      {!items && <p>{t("loading")}</p>}
+      {items?.length === 0 && <p className={styles.empty}>{t("no_files")}</p>}
       <ul className={styles.list}>
         {items?.map((f) => (
           <li key={f.id} className={styles.listItem}>
@@ -167,7 +168,7 @@ function Files({ courseId }) {
             </button>
             <span className={styles.itemMeta}>
               {f.description && `${f.description} · `}
-              {fmtSize(f.size_bytes)} · by {f.uploader_name}
+              {fmtSize(f.size_bytes)} · {t("by")} {f.uploader_name}
             </span>
           </li>
         ))}
@@ -177,6 +178,7 @@ function Files({ courseId }) {
 }
 
 function Announcements({ courseId, isTeacher }) {
+  const { t, lang } = useSettings();
   const [items, setItems] = useState(null);
   const [form, setForm] = useState({ title: "", body: "" });
   const [showForm, setShowForm] = useState(false);
@@ -206,25 +208,25 @@ function Announcements({ courseId, isTeacher }) {
     <div>
       {isTeacher && (
         <button className={styles.primaryBtn} onClick={() => setShowForm(!showForm)}>
-          {showForm ? "Cancel" : "+ New announcement"}
+          {showForm ? t("cancel") : t("new_announcement")}
         </button>
       )}
       {showForm && (
         <form className={styles.stackForm} onSubmit={submit}>
-          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
-          <textarea placeholder="Message" rows={3} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-          <button className={styles.primaryBtn}>Post</button>
+          <input placeholder={t("title_ph")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+          <textarea placeholder={t("message_ph")} rows={3} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+          <button className={styles.primaryBtn}>{t("post")}</button>
         </form>
       )}
       {error && <p className={styles.error}>{error}</p>}
-      {!items && <p>Loading…</p>}
-      {items?.length === 0 && <p className={styles.empty}>No announcements yet.</p>}
+      {!items && <p>{t("loading")}</p>}
+      {items?.length === 0 && <p className={styles.empty}>{t("no_announcements")}</p>}
       {items?.map((a) => (
         <article key={a.id} className={styles.announcement}>
           <h3>{a.title}</h3>
           <p className={styles.announcementBody}>{a.body}</p>
           <p className={styles.itemMeta}>
-            {a.author_name} · {fmtDate(a.created_at)}
+            {a.author_name} · {fmtDate(a.created_at, lang)}
           </p>
         </article>
       ))}
@@ -234,6 +236,7 @@ function Announcements({ courseId, isTeacher }) {
 
 export default function Course() {
   const { courseId } = useParams();
+  const { t } = useSettings();
   const [course, setCourse] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("assignments");
@@ -246,27 +249,27 @@ export default function Course() {
   }, [courseId]);
 
   if (error) return <p className={styles.error}>{error}</p>;
-  if (!course) return <p>Loading…</p>;
+  if (!course) return <p>{t("loading")}</p>;
 
   return (
     <div>
-      <Link to="/" className={styles.back}>← All courses</Link>
+      <Link to="/" className={styles.back}>{t("all_courses")}</Link>
       <h1>{course.name}</h1>
       <p className={styles.courseDesc}>{course.description}</p>
       {course.is_teacher && (
         <p className={styles.code}>
-          Join code: <strong>{course.code}</strong>
+          {t("join_code")} <strong>{course.code}</strong>
         </p>
       )}
 
       <nav className={styles.tabs}>
-        {TABS.map((t) => (
+        {TABS.map((name) => (
           <button
-            key={t}
-            className={t === tab ? styles.tabActive : styles.tab}
-            onClick={() => setTab(t)}
+            key={name}
+            className={name === tab ? styles.tabActive : styles.tab}
+            onClick={() => setTab(name)}
           >
-            {t[0].toUpperCase() + t.slice(1)}
+            {t(`tab_${name}`)}
           </button>
         ))}
       </nav>
@@ -278,7 +281,7 @@ export default function Course() {
         <ul className={styles.list}>
           <li className={styles.listItem}>
             <span className={styles.itemTitle}>{course.teacher_name}</span>
-            <span className={`${styles.badge} ${styles.teacherBadge}`}>teacher</span>
+            <span className={`${styles.badge} ${styles.teacherBadge}`}>{t("teacher").toLowerCase()}</span>
           </li>
           {course.students.map((s) => (
             <li key={s.id} className={styles.listItem}>
@@ -287,7 +290,7 @@ export default function Course() {
             </li>
           ))}
           {course.students.length === 0 && (
-            <p className={styles.empty}>No students enrolled yet.</p>
+            <p className={styles.empty}>{t("no_students")}</p>
           )}
         </ul>
       )}

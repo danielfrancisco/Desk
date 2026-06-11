@@ -15,20 +15,26 @@ export async function seedIfEmpty() {
   console.log("Seeding demo data...");
   const hash = await bcrypt.hash("password123", 10);
 
+  // Demo accounts come pre-subscribed so the seeded experience skips the paywall.
   const teacher = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher') RETURNING id`,
+      `INSERT INTO users (name, email, password_hash, role, subscription_status)
+       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher', 'active') RETURNING id`,
       [hash]
     )
   ).rows[0];
   const student = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ('Sam Student', 'student@demo.test', $1, 'student') RETURNING id`,
+      `INSERT INTO users (name, email, password_hash, role, subscription_status)
+       VALUES ('Sam Student', 'student@demo.test', $1, 'student', 'active') RETURNING id`,
       [hash]
     )
   ).rows[0];
+  await query(
+    `INSERT INTO users (name, email, password_hash, role, subscription_status)
+     VALUES ('Ada Admin', 'admin@demo.test', $1, 'admin', 'active')`,
+    [hash]
+  );
 
   const course = (
     await query(

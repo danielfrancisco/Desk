@@ -6,14 +6,14 @@
   height: 3.25rem;
   border-radius: 50%;
   border: none;
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   font-size: 1.4rem;
   box-shadow: 0 4px 14px rgba(53, 82, 216, 0.4);
   z-index: 50;
 }
 .fab:hover {
-  background: var(--primary-dark);
+  background: var(--brand-dark);
 }
 
 .panel {
@@ -37,7 +37,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 0.7rem 1rem;
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   font-weight: 600;
 }
@@ -71,7 +71,7 @@
 
 .userMsg {
   align-self: flex-end;
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
 }
 .userMsg a {
@@ -106,7 +106,7 @@
 
 .send {
   border: none;
-  background: var(--primary);
+  background: var(--brand);
   color: #fff;
   border-radius: var(--radius);
   padding: 0 1rem;

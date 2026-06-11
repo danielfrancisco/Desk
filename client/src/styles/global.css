@@ -6,6 +6,9 @@
   --text-muted: #667085;
   --primary: #3552d8;
   --primary-dark: #2a41ac;
+  /* Admin-set school color — only used for bars and buttons, never text. */
+  --brand: #3552d8;
+  --brand-dark: color-mix(in srgb, var(--brand) 80%, black);
   --danger: #d83535;
   --success: #1d8a4e;
   --radius: 10px;

@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import { useT } from "../settings.jsx";
 import styles from "./Dashboard.module.css";
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const t = useT();
   const isTeacher = user.role === "teacher";
   const [courses, setCourses] = useState(null);
   const [error, setError] = useState("");
@@ -42,9 +44,9 @@ export default function Dashboard() {
   return (
     <div>
       <div className={styles.headRow}>
-        <h1>Your courses</h1>
+        <h1>{t("your_courses")}</h1>
         <button className={styles.primaryBtn} onClick={() => setShowForm(!showForm)}>
-          {showForm ? "Cancel" : isTeacher ? "+ New course" : "+ Join course"}
+          {showForm ? t("cancel") : isTeacher ? t("new_course") : t("join_course")}
         </button>
       </div>
 
@@ -53,39 +55,37 @@ export default function Dashboard() {
           {isTeacher ? (
             <>
               <input
-                placeholder="Course name"
+                placeholder={t("course_name")}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
               />
               <input
-                placeholder="Short description (optional)"
+                placeholder={t("course_desc")}
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
               />
             </>
           ) : (
             <input
-              placeholder="Course code (ask your teacher)"
+              placeholder={t("course_code")}
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
               required
             />
           )}
           <button className={styles.primaryBtn}>
-            {isTeacher ? "Create" : "Join"}
+            {isTeacher ? t("create") : t("join")}
           </button>
         </form>
       )}
 
       {error && <p className={styles.error}>{error}</p>}
-      {!courses && !error && <p>Loading…</p>}
+      {!courses && !error && <p>{t("loading")}</p>}
 
       {courses && courses.length === 0 && (
         <p className={styles.empty}>
-          {isTeacher
-            ? "No courses yet — create your first one."
-            : "You're not in any course yet. Join one with a course code."}
+          {isTeacher ? t("no_courses_teacher") : t("no_courses_student")}
         </p>
       )}
 
@@ -93,9 +93,11 @@ export default function Dashboard() {
         {courses?.map((c) => (
           <Link to={`/courses/${c.id}`} key={c.id} className={styles.card}>
             <h3>{c.name}</h3>
-            <p className={styles.cardDesc}>{c.description || "No description"}</p>
+            <p className={styles.cardDesc}>{c.description || t("no_description")}</p>
             <p className={styles.cardMeta}>
-              {c.is_teacher ? `Code: ${c.code}` : `Teacher: ${c.teacher_name}`}
+              {c.is_teacher
+                ? `${t("code")}: ${c.code}`
+                : `${t("teacher_label")}: ${c.teacher_name}`}
             </p>
           </Link>
         ))}

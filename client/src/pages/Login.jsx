@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
+import { useT } from "../settings.jsx";
+import Brand from "../components/Brand.jsx";
 import styles from "./Login.module.css";
 
 export default function Login() {
   const { user, login, register } = useAuth();
+  const t = useT();
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({ name: "", email: "", password: "", role: "student" });
   const [error, setError] = useState("");
@@ -31,31 +34,34 @@ export default function Login() {
   return (
     <div className={styles.page}>
       <form className={styles.card} onSubmit={submit}>
-        <h1 className={styles.brand}>Desk</h1>
-        <p className={styles.tagline}>The AI first learning platform</p>
+        <h1 className={styles.brand}>
+          <Brand />
+        </h1>
+        <p className={styles.tagline}>{t("tagline")}</p>
 
         {mode === "register" && (
           <>
             <label className={styles.label}>
-              Name
+              {t("name")}
               <input value={form.name} onChange={set("name")} required />
             </label>
             <label className={styles.label}>
-              I am a…
+              {t("i_am_a")}
               <select value={form.role} onChange={set("role")}>
-                <option value="student">Student</option>
-                <option value="teacher">Teacher</option>
+                <option value="student">{t("student")}</option>
+                <option value="teacher">{t("teacher")}</option>
+                <option value="admin">{t("admin")}</option>
               </select>
             </label>
           </>
         )}
 
         <label className={styles.label}>
-          Email
+          {t("email")}
           <input type="email" value={form.email} onChange={set("email")} required />
         </label>
         <label className={styles.label}>
-          Password
+          {t("password")}
           <input
             type="password"
             value={form.password}
@@ -68,7 +74,7 @@ export default function Login() {
         {error && <p className={styles.error}>{error}</p>}
 
         <button className={styles.submit} disabled={busy}>
-          {busy ? "…" : mode === "login" ? "Log in" : "Create account"}
+          {busy ? "…" : mode === "login" ? t("log_in") : t("create_account")}
         </button>
 
         <button
@@ -76,9 +82,7 @@ export default function Login() {
           className={styles.switch}
           onClick={() => setMode(mode === "login" ? "register" : "login")}
         >
-          {mode === "login"
-            ? "New here? Create an account"
-            : "Already have an account? Log in"}
+          {mode === "login" ? t("switch_to_register") : t("switch_to_login")}
         </button>
       </form>
     </div>

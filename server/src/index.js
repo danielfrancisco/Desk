@@ -10,33 +10,47 @@ import assignmentRoutes, { courseAssignments } from "./routes/assignments.js";
 import submissionRoutes, { assignmentSubmissions } from "./routes/submissions.js";
 import fileRoutes, { courseFiles } from "./routes/files.js";
 import { courseAnnouncements } from "./routes/announcements.js";
+import billingRoutes, { stripeWebhook } from "./routes/billing.js";
+import brandingRoutes from "./routes/branding.js";
 import aiRoutes from "./ai/index.js";
+import { requireAuth } from "./middleware/auth.js";
+import { requireSubscription } from "./middleware/subscription.js";
 
 const app = express();
 app.set("trust proxy", 1); // behind nginx in docker
 
 app.use(helmet());
 app.use(cors({ origin: config.clientOrigin }));
+
+// Stripe signs the raw body, so the webhook is mounted before express.json().
+app.post("/api/billing/webhook", express.raw({ type: "application/json" }), stripeWebhook);
+
 app.use(express.json({ limit: "1mb" }));
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
 
 app.use("/api/auth", authRoutes);
-app.use("/api/courses", courseRoutes);
-app.use("/api/courses/:courseId/assignments", courseAssignments);
-app.use("/api/courses/:courseId/files", courseFiles);
-app.use("/api/courses/:courseId/announcements", courseAnnouncements);
-app.use("/api/assignments", assignmentRoutes);
-app.use("/api/assignments/:assignmentId/submissions", assignmentSubmissions);
-app.use("/api/submissions", submissionRoutes);
-app.use("/api/files", fileRoutes);
+app.use("/api/billing", billingRoutes);
+app.use("/api/branding", brandingRoutes); // public read; admin-only writes
+
+// Everything below the paywall: platform features need an active subscription.
+const paywalled = [requireAuth, requireSubscription];
+app.use("/api/courses", paywalled, courseRoutes);
+app.use("/api/courses/:courseId/assignments", paywalled, courseAssignments);
+app.use("/api/courses/:courseId/files", paywalled, courseFiles);
+app.use("/api/courses/:courseId/announcements", paywalled, courseAnnouncements);
+app.use("/api/assignments", paywalled, assignmentRoutes);
+app.use("/api/assignments/:assignmentId/submissions", paywalled, assignmentSubmissions);
+app.use("/api/submissions", paywalled, submissionRoutes);
+app.use("/api/files", paywalled, fileRoutes);
+app.use("/api/ai/chat", paywalled); // /api/ai/status stays open for the client
 app.use("/api/ai", aiRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
-  if (err?.name === "MulterError") {
+  if (err?.name === "MulterError" || err?.status === 400) {
     return res.status(400).json({ error: err.message });
   }
   console.error(err);

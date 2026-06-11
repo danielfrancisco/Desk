@@ -13,8 +13,16 @@ const config = {
     apiKey: process.env.ANTHROPIC_API_KEY || null,
     model: process.env.ANTHROPIC_MODEL || "claude-opus-4-8",
   },
+  billing: {
+    stripeSecretKey: process.env.STRIPE_SECRET_KEY || null,
+    stripePriceId: process.env.STRIPE_PRICE_ID || null,
+    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || null,
+    priceUsd: 20,
+  },
 };
 
 export const aiEnabled = () => Boolean(config.ai.apiKey);
+export const stripeEnabled = () =>
+  Boolean(config.billing.stripeSecretKey && config.billing.stripePriceId);
 
 export default config;

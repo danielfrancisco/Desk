@@ -33,8 +33,11 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  // Re-reads the account from the server (e.g. after subscribing).
+  const refresh = () => api.get("/auth/me").then((d) => setUser(d.user));
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );
