@@ -1,0 +1,100 @@
+import { Router } from "express";
+import crypto from "node:crypto";
+import { query } from "../db.js";
+import { requireAuth, requireTeacher } from "../middleware/auth.js";
+import { requireCourseAccess } from "../middleware/courseAccess.js";
+
+const router = Router();
+router.use(requireAuth);
+
+const newCourseCode = () =>
+  crypto.randomBytes(4).toString("hex").toUpperCase();
+
+// Courses the user teaches or is enrolled in.
+router.get("/", async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT DISTINCT c.id, c.name, c.description, c.code, c.teacher_id, c.created_at,
+              u.name AS teacher_name,
+              (c.teacher_id = $1) AS is_teacher
+       FROM courses c
+       JOIN users u ON u.id = c.teacher_id
+       LEFT JOIN enrollments e ON e.course_id = c.id
+       WHERE c.teacher_id = $1 OR e.user_id = $1
+       ORDER BY c.created_at DESC`,
+      [req.user.id]
+    );
+    // Hide the join code from non-teachers.
+    res.json({
+      courses: rows.map((c) => ({ ...c, code: c.is_teacher ? c.code : undefined })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/", requireTeacher, async (req, res, next) => {
+  try {
+    const { name, description } = req.body || {};
+    if (!name?.trim()) return res.status(400).json({ error: "name is required" });
+    const { rows } = await query(
+      `INSERT INTO courses (name, description, code, teacher_id)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [name.trim(), description?.trim() || "", newCourseCode(), req.user.id]
+    );
+    res.status(201).json({ course: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/join", async (req, res, next) => {
+  try {
+    const code = (req.body?.code || "").trim().toUpperCase();
+    if (!code) return res.status(400).json({ error: "code is required" });
+    const { rows } = await query("SELECT * FROM courses WHERE code = $1", [code]);
+    const course = rows[0];
+    if (!course) return res.status(404).json({ error: "No course with that code" });
+    if (course.teacher_id === req.user.id) {
+      return res.status(400).json({ error: "You teach this course" });
+    }
+    await query(
+      `INSERT INTO enrollments (course_id, user_id)
+       VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [course.id, req.user.id]
+    );
+    res.json({ course: { ...course, code: undefined } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/:courseId", requireCourseAccess, async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT c.*, u.name AS teacher_name FROM courses c
+       JOIN users u ON u.id = c.teacher_id WHERE c.id = $1`,
+      [req.courseId]
+    );
+    const course = rows[0];
+    const isTeacher = course.teacher_id === req.user.id;
+    const people = await query(
+      `SELECT u.id, u.name, u.email FROM enrollments e
+       JOIN users u ON u.id = e.user_id
+       WHERE e.course_id = $1 ORDER BY u.name`,
+      [req.courseId]
+    );
+    res.json({
+      course: {
+        ...course,
+        code: isTeacher ? course.code : undefined,
+        is_teacher: isTeacher,
+        students: people.rows,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

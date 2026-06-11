@@ -1,0 +1,76 @@
+CREATE TABLE IF NOT EXISTS users (
+  id            SERIAL PRIMARY KEY,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('student', 'teacher')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS courses (
+  id          SERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  code        TEXT NOT NULL UNIQUE,
+  teacher_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS enrollments (
+  id         SERIAL PRIMARY KEY,
+  course_id  INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (course_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS assignments (
+  id           SERIAL PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL,
+  instructions TEXT NOT NULL DEFAULT '',
+  type         TEXT NOT NULL DEFAULT 'homework' CHECK (type IN ('homework', 'test', 'activity')),
+  points       INTEGER NOT NULL DEFAULT 100,
+  due_at       TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS submissions (
+  id            SERIAL PRIMARY KEY,
+  assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+  student_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content       TEXT NOT NULL DEFAULT '',
+  file_id       INTEGER,
+  submitted_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  grade         NUMERIC(6,2),
+  feedback      TEXT,
+  graded_at     TIMESTAMPTZ,
+  UNIQUE (assignment_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id            SERIAL PRIMARY KEY,
+  course_id     INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  uploader_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  original_name TEXT NOT NULL,
+  stored_name   TEXT NOT NULL,
+  mime_type     TEXT NOT NULL DEFAULT 'application/octet-stream',
+  size_bytes    BIGINT NOT NULL DEFAULT 0,
+  description   TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id         SERIAL PRIMARY KEY,
+  course_id  INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  author_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_enrollments_user    ON enrollments(user_id);
+CREATE INDEX IF NOT EXISTS idx_assignments_course  ON assignments(course_id);
+CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);
+CREATE INDEX IF NOT EXISTS idx_files_course        ON files(course_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_course ON announcements(course_id);

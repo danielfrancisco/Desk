@@ -1,0 +1,174 @@
+.back {
+  font-size: 0.85rem;
+  display: inline-block;
+  margin-bottom: 0.5rem;
+}
+
+.courseDesc {
+  color: var(--text-muted);
+  margin-top: 0;
+}
+
+.code {
+  background: #eef1ff;
+  border: 1px dashed var(--primary);
+  border-radius: var(--radius);
+  display: inline-block;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  margin: 1rem 0 1.25rem;
+}
+
+.tab,
+.tabActive {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 0.5rem 0.9rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.tabActive {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+
+.primaryBtn {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+.primaryBtn:hover {
+  background: var(--primary-dark);
+}
+.primaryBtn:disabled {
+  opacity: 0.5;
+}
+
+.stackForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.formRow {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.formRow > * {
+  flex: 1;
+  min-width: 140px;
+}
+.formRow button {
+  flex: 0;
+  min-width: 100px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.empty {
+  color: var(--text-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.listItem {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.8rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.itemTitle {
+  font-weight: 600;
+}
+
+.itemMeta {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-left: auto;
+}
+
+.submitted {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+.homework {
+  background: #e8f0fe;
+  color: var(--primary);
+}
+.test {
+  background: #fdecec;
+  color: var(--danger);
+}
+.activity {
+  background: #e6f6ee;
+  color: var(--success);
+}
+.teacherBadge {
+  background: #eef1ff;
+  color: var(--primary);
+}
+
+.fileLink {
+  background: none;
+  border: none;
+  color: var(--primary);
+  font-weight: 600;
+  padding: 0;
+}
+.fileLink:hover {
+  text-decoration: underline;
+}
+
+.announcement {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.announcementBody {
+  white-space: pre-wrap;
+  margin: 0.25rem 0 0.5rem;
+}
