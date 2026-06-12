@@ -6,6 +6,7 @@ import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Subscribe from "./pages/Subscribe.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Admin from "./pages/Admin.jsx";
 import Course from "./pages/Course.jsx";
 import Assignment from "./pages/Assignment.jsx";
 import FileDownload from "./pages/FileDownload.jsx";
@@ -24,13 +25,19 @@ function Gate() {
   return <Layout />;
 }
 
+// Admins manage school appearance; students and teachers get their courses.
+function Home() {
+  const { user } = useAuth();
+  return user.role === "admin" ? <Admin /> : <Dashboard />;
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/subscribe" element={<Subscribe />} />
       <Route path="/" element={<Gate />}>
-        <Route index element={<Dashboard />} />
+        <Route index element={<Home />} />
         <Route path="courses/:courseId" element={<Course />} />
         <Route path="assignments/:assignmentId" element={<Assignment />} />
         <Route path="files/:fileId" element={<FileDownload />} />

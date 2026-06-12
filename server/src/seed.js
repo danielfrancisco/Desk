@@ -64,5 +64,7 @@ export async function seedIfEmpty() {
     [course.id, teacher.id]
   );
 
-  console.log("Demo data ready: teacher@demo.test / student@demo.test (password123)");
+  console.log(
+    "Demo data ready: teacher@demo.test / student@demo.test / admin@demo.test (password123)"
+  );
 }

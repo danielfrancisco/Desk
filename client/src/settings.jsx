@@ -6,6 +6,14 @@ import { dict, detectLanguage } from "./i18n.js";
 const STORAGE_KEY = "desk_settings";
 const DEFAULTS = { language: detectLanguage() };
 
+// Admin-selectable typography (stored as keys in app_settings, mapped here).
+export const FONT_STACKS = {
+  serif: 'Georgia, "Times New Roman", serif',
+  rounded: '"Trebuchet MS", Verdana, sans-serif',
+  typewriter: '"Courier New", Courier, monospace',
+};
+export const FONT_SIZES = { compact: "14px", large: "18px" };
+
 const loadLocal = () => {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") };
@@ -19,8 +27,13 @@ const SettingsContext = createContext(null);
 export function SettingsProvider({ children }) {
   const { user } = useAuth();
   const [settings, setSettings] = useState(loadLocal);
-  // Deployment-wide branding set by admins: { theme_color, icon }.
-  const [branding, setBranding] = useState({ theme_color: null, icon: null });
+  // Deployment-wide branding set by admins.
+  const [branding, setBranding] = useState({
+    theme_color: null,
+    icon: null,
+    font_family: null,
+    font_size: null,
+  });
 
   const refreshBranding = () =>
     api.get("/branding").then(setBranding).catch(() => {});
@@ -41,6 +54,14 @@ export function SettingsProvider({ children }) {
     const root = document.documentElement;
     if (branding.theme_color) root.style.setProperty("--brand", branding.theme_color);
     else root.style.removeProperty("--brand");
+
+    const stack = FONT_STACKS[branding.font_family];
+    if (stack) root.style.setProperty("--font-family", stack);
+    else root.style.removeProperty("--font-family");
+
+    const size = FONT_SIZES[branding.font_size];
+    if (size) root.style.setProperty("--font-size", size);
+    else root.style.removeProperty("--font-size");
 
     let link = document.querySelector("link[rel='icon']");
     if (branding.icon) {

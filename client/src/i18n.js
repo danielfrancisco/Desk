@@ -41,6 +41,26 @@ export const dict = {
     sub_cancel: "Cancel subscription",
     sub_canceled_note: "Canceled — access continues until {date}.",
 
+    // admin page
+    admin_heading: "School appearance",
+    admin_sub: "These settings apply to everyone at your school.",
+    section_logo: "Logo & icon",
+    logo_hint:
+      "Shown next to the app name and as the browser icon for all users. Without a logo the app displays “Desk”.",
+    section_colors: "Colors",
+    color_hint:
+      "Used for bars and buttons across the platform. Text colors are not affected.",
+    section_typography: "Typography",
+    font_family: "Font",
+    font_size: "Text size",
+    font_default: "Default",
+    font_serif: "Serif",
+    font_rounded: "Rounded",
+    font_typewriter: "Typewriter",
+    size_default: "Default",
+    size_compact: "Compact",
+    size_large: "Large",
+
     // login
     tagline: "The AI-first learning platform",
     name: "Name",
@@ -135,16 +155,16 @@ export const dict = {
     // landing
     landing_hero: "Teach and learn. Skip the busywork.",
     landing_sub:
-      "Desk brings courses, homework, tests and files together — with an AI assistant that does the clicking for you.",
+      "Desk brings courses, homework, tests and files together with an AI assistant that does the clicking for you.",
     landing_cta: "Get started",
     landing_login: "Log in",
     feat1_title: "Everything in one place",
     feat1_body:
-      "Courses, assignments, tests, grades, files and announcements — for teachers and students.",
-    feat2_title: "An assistant that acts",
+      "Courses, assignments, tests, grades, files and announcements for teachers and students.",
+    feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Ask “find the syllabus” or “create a homework for Friday” and it gets done — always within your own permissions.",
-    feat3_title: "Built for class, not for training",
+      "Not a chatbot. Ask 'find the syllabus' or 'download the physics files' and it gets done.",
+    feat3_title: "Built to help you, not to stress you out",
     feat3_body:
       "No manuals, no menus to memorize. Talk to your platform and focus on teaching and learning.",
     pricing_title: "Simple pricing",
@@ -191,7 +211,26 @@ export const dict = {
     sub_cancel: "Cancelar suscripción",
     sub_canceled_note: "Cancelada — el acceso continúa hasta el {date}.",
 
-    tagline: "La plataforma de aprendizaje AI-first",
+    admin_heading: "Apariencia del centro",
+    admin_sub: "Estos ajustes se aplican a todos los usuarios de tu centro.",
+    section_logo: "Logo e icono",
+    logo_hint:
+      "Se muestra junto al nombre de la app y como icono del navegador para todos. Sin logo, la app muestra «Desk».",
+    section_colors: "Colores",
+    color_hint:
+      "Se usa en barras y botones de toda la plataforma. Los colores del texto no cambian.",
+    section_typography: "Tipografía",
+    font_family: "Fuente",
+    font_size: "Tamaño del texto",
+    font_default: "Predeterminada",
+    font_serif: "Serif",
+    font_rounded: "Redondeada",
+    font_typewriter: "Máquina de escribir",
+    size_default: "Normal",
+    size_compact: "Compacta",
+    size_large: "Grande",
+
+    tagline: "La plataforma de aprendizaje AI first",
     name: "Nombre",
     i_am_a: "Soy…",
     email: "Correo electrónico",
@@ -278,16 +317,16 @@ export const dict = {
 
     landing_hero: "Enseña y aprende. Olvídate del trabajo tedioso.",
     landing_sub:
-      "Desk reúne cursos, tareas, exámenes y archivos — con un asistente de IA que hace los clics por ti.",
+      "Desk une cursos, tareas, exámenes y archivos con un asistente de IA que hace los clicks por ti.",
     landing_cta: "Empezar",
     landing_login: "Iniciar sesión",
     feat1_title: "Todo en un solo lugar",
     feat1_body:
-      "Cursos, trabajos, exámenes, notas, archivos y anuncios — para profesores y estudiantes.",
-    feat2_title: "Un asistente que actúa",
+      "Cursos, trabajos, exámenes, notas, archivos y anuncios para profesores y estudiantes.",
+    feat2_title: "Un asistente que toma acción",
     feat2_body:
-      "No es un chatbot. Pide «encuentra el temario» o «crea una tarea para el viernes» y se hace — siempre dentro de tus propios permisos.",
-    feat3_title: "Hecho para la clase, no para formarte",
+      "No es un chatbot. Pide 'encuentra el temario' o descarga los archivos de física' y listo.",
+    feat3_title: "Hecho para ayudatere, no para estresarte",
     feat3_body:
       "Sin manuales ni menús que memorizar. Habla con tu plataforma y céntrate en enseñar y aprender.",
     pricing_title: "Precio simple",

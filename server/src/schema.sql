@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS app_settings (
   icon_mime        TEXT,
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS font_family TEXT;
+ALTER TABLE app_settings ADD COLUMN IF NOT EXISTS font_size   TEXT;
 INSERT INTO app_settings (id) VALUES (1) ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS courses (

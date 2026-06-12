@@ -45,61 +45,8 @@
   margin: 1.1rem 0 0.5rem;
 }
 
-.fieldLabel {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin: 0.6rem 0 0.3rem;
-}
-
 .select {
   max-width: 200px;
-}
-
-.colorRow {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.colorPreview {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.colorInput {
-  width: 110px;
-  font-family: monospace;
-}
-
-.iconPreview {
-  height: 32px;
-  border-radius: 6px;
-}
-
-.smallBtn {
-  border: 1px solid var(--border);
-  background: transparent;
-  border-radius: var(--radius);
-  padding: 0.35rem 0.8rem;
-  color: var(--text);
-  white-space: nowrap;
-}
-.smallBtn:hover {
-  border-color: var(--text-muted);
-}
-.smallBtn:disabled {
-  opacity: 0.5;
-}
-
-.error {
-  color: var(--danger);
-  font-size: 0.85rem;
-  margin: 0.5rem 0 0;
 }
 
 .subRow {
