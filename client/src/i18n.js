@@ -42,8 +42,8 @@ export const dict = {
     sub_canceled_note: "Canceled — access continues until {date}.",
 
     // admin page
-    admin_heading: "School appearance",
-    admin_sub: "These settings apply to everyone at your school.",
+    admin_heading: "Appearance",
+    admin_sub: "These settings apply to everyone.",
     section_logo: "Logo & icon",
     logo_hint:
       "Shown next to the app name and as the browser icon for all users. Without a logo the app displays “Desk”.",
@@ -62,7 +62,7 @@ export const dict = {
     size_large: "Large",
 
     // login
-    tagline: "The AI-first learning platform",
+    tagline: "Next generation cognitive workspace",
     name: "Name",
     i_am_a: "I am a…",
     email: "Email",
@@ -163,10 +163,10 @@ export const dict = {
       "Courses, assignments, tests, grades, files and announcements for teachers and students.",
     feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Ask 'find the syllabus' or 'download the physics files' and it gets done.",
+      "Not a chatbot. Just ask 'find the syllabus and download the physics files' and watch it get done.",
     feat3_title: "Built to help you, not to stress you out",
     feat3_body:
-      "No manuals, no menus to memorize. Talk to your platform and focus on teaching and learning.",
+      "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
     pricing_title: "Simple pricing",
     per_month: "/month",
     plan_feat1: "Unlimited courses and students",
@@ -211,8 +211,8 @@ export const dict = {
     sub_cancel: "Cancelar suscripción",
     sub_canceled_note: "Cancelada — el acceso continúa hasta el {date}.",
 
-    admin_heading: "Apariencia del centro",
-    admin_sub: "Estos ajustes se aplican a todos los usuarios de tu centro.",
+    admin_heading: "Apariencia",
+    admin_sub: "Estos ajustes se aplican a todos los usuarios.",
     section_logo: "Logo e icono",
     logo_hint:
       "Se muestra junto al nombre de la app y como icono del navegador para todos. Sin logo, la app muestra «Desk».",
@@ -230,7 +230,7 @@ export const dict = {
     size_compact: "Compacta",
     size_large: "Grande",
 
-    tagline: "La plataforma de aprendizaje AI first",
+    tagline: "Entorno de trabajo cognitivo de ultima generación",
     name: "Nombre",
     i_am_a: "Soy…",
     email: "Correo electrónico",
@@ -325,10 +325,10 @@ export const dict = {
       "Cursos, trabajos, exámenes, notas, archivos y anuncios para profesores y estudiantes.",
     feat2_title: "Un asistente que toma acción",
     feat2_body:
-      "No es un chatbot. Pide 'encuentra el temario' o descarga los archivos de física' y listo.",
-    feat3_title: "Hecho para ayudatere, no para estresarte",
+      "No es un chatbot. Solo pídele 'busca el temario y descarga los archivos de física' y mira cómo lo hace.",
+    feat3_title: "Hecho para ayudarte, no para estresarte",
     feat3_body:
-      "Sin manuales ni menús que memorizar. Habla con tu plataforma y céntrate en enseñar y aprender.",
+      "Sin manuales ni menús que memorizar. Habla con tu asistente y concentrate en enseñar y aprender.",
     pricing_title: "Precio simple",
     per_month: "/mes",
     plan_feat1: "Cursos y estudiantes ilimitados",

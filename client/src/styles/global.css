@@ -1,7 +1,7 @@
 :root {
-  --bg: #f6f7fb;
+  --bg: #f3f5fa;
   --surface: #ffffff;
-  --border: #e3e6ee;
+  --border: #e4e7f0;
   --text: #1d2333;
   --text-muted: #667085;
   --primary: #3552d8;
@@ -9,10 +9,14 @@
   /* Admin-set school color — only used for bars and buttons, never text. */
   --brand: #3552d8;
   --brand-dark: color-mix(in srgb, var(--brand) 80%, black);
+  /* Soft brand washes for decorative surfaces (chips, hero glows). */
+  --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
   --danger: #d83535;
   --success: #1d8a4e;
   --radius: 10px;
-  --shadow: 0 1px 3px rgba(20, 26, 51, 0.08);
+  --radius-lg: 16px;
+  --shadow: 0 1px 2px rgba(20, 26, 51, 0.05), 0 2px 8px rgba(20, 26, 51, 0.06);
+  --shadow-lg: 0 4px 12px rgba(20, 26, 51, 0.08), 0 16px 40px rgba(20, 26, 51, 0.12);
 }
 
 * {
@@ -22,12 +26,14 @@
 body {
   margin: 0;
   /* --font-family / --font-size are set by admin typography settings. */
-  font-family: var(--font-family, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, Helvetica, Arial, sans-serif);
+  font-family: var(--font-family, "Inter", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
   font-size: var(--font-size, 16px);
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 a {
@@ -40,11 +46,22 @@ a:hover {
 
 h1, h2, h3 {
   margin: 0 0 0.5rem;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 button {
   font: inherit;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease, transform 0.1s ease;
+}
+button:active {
+  transform: translateY(1px);
 }
 
 input, textarea, select {
@@ -55,8 +72,10 @@ input, textarea, select {
   background: var(--surface);
   color: var(--text);
   width: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 input:focus, textarea:focus, select:focus {
-  outline: 2px solid var(--primary);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
 }

@@ -6,15 +6,16 @@
 }
 
 .primaryBtn {
-  background: var(--brand);
+  background: linear-gradient(120deg, var(--brand), var(--brand-dark));
   color: #fff;
   border: none;
   border-radius: var(--radius);
   padding: 0.55rem 1rem;
   font-weight: 600;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--brand) 25%, transparent);
 }
 .primaryBtn:hover {
-  background: var(--brand-dark);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--brand) 38%, transparent);
 }
 
 .form {
@@ -45,16 +46,17 @@
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
-  padding: 1.1rem;
+  padding: 1.25rem;
   color: var(--text);
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .card:hover {
   text-decoration: none;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(20, 26, 51, 0.12);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lg);
+  border-color: color-mix(in srgb, var(--brand) 30%, var(--border));
 }
 
 .cardDesc {

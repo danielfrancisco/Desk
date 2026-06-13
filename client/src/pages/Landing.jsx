@@ -36,6 +36,7 @@ export default function Landing() {
       </header>
 
       <section className={styles.hero}>
+        <span className={styles.eyebrow}>✦ {t("tagline")}</span>
         <h1>{t("landing_hero")}</h1>
         <p className={styles.sub}>{t("landing_sub")}</p>
         {user ? (
@@ -50,8 +51,15 @@ export default function Landing() {
       </section>
 
       <section className={styles.features}>
-        {[1, 2, 3].map((n) => (
+        {[
+          [1, "📚"],
+          [2, "✦"],
+          [3, "☀️"],
+        ].map(([n, icon]) => (
           <div key={n} className={styles.feature}>
+            <span className={styles.featureIcon} aria-hidden="true">
+              {icon}
+            </span>
             <h3>{t(`feat${n}_title`)}</h3>
             <p>{t(`feat${n}_body`)}</p>
           </div>
@@ -71,13 +79,15 @@ export default function Landing() {
             <li>{t("plan_feat3")}</li>
             <li>{t("plan_feat4")}</li>
           </ul>
-          <Link to="/login" className={styles.cta}>
+          <Link to="/login" className={`${styles.cta} ${styles.ctaWide}`}>
             {t("landing_cta")}
           </Link>
         </div>
       </section>
 
-      <footer className={styles.footer}>Desk — {t("tagline")}</footer>
+      <footer className={styles.footer}>
+        <span className={styles.footerBrand}>Desk</span> {t("tagline")}
+      </footer>
     </div>
   );
 }

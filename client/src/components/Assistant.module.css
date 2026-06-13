@@ -6,14 +6,15 @@
   height: 3.25rem;
   border-radius: 50%;
   border: none;
-  background: var(--brand);
+  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
   color: #fff;
   font-size: 1.4rem;
-  box-shadow: 0 4px 14px rgba(53, 82, 216, 0.4);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--brand) 45%, transparent);
   z-index: 50;
 }
 .fab:hover {
-  background: var(--brand-dark);
+  transform: scale(1.06);
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--brand) 55%, transparent);
 }
 
 .panel {
@@ -24,8 +25,8 @@
   height: min(520px, calc(100vh - 8rem));
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 12px 40px rgba(20, 26, 51, 0.18);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   z-index: 50;
@@ -37,7 +38,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 0.7rem 1rem;
-  background: var(--brand);
+  background: linear-gradient(120deg, var(--brand), var(--brand-dark));
   color: #fff;
   font-weight: 600;
 }

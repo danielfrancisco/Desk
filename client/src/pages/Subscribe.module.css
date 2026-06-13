@@ -4,17 +4,32 @@
   align-items: center;
   justify-content: center;
   padding: 1rem;
+  background:
+    radial-gradient(45% 60% at 20% 10%, var(--brand-soft), transparent 70%),
+    radial-gradient(40% 55% at 85% 90%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%),
+    var(--bg);
 }
 
 .card {
+  position: relative;
   width: 100%;
   max-width: 400px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--shadow);
-  padding: 2rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 2.2rem 2rem 2rem;
   text-align: center;
+  overflow: hidden;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: linear-gradient(90deg, var(--brand), var(--brand-dark));
 }
 
 .brand {
@@ -61,16 +76,17 @@
 
 .subscribeBtn {
   width: 100%;
-  background: var(--brand);
+  background: linear-gradient(120deg, var(--brand), var(--brand-dark));
   color: #fff;
   border: none;
   border-radius: var(--radius);
   padding: 0.75rem;
   font-weight: 600;
   font-size: 1rem;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 30%, transparent);
 }
 .subscribeBtn:hover {
-  background: var(--brand-dark);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 .subscribeBtn:disabled {
   opacity: 0.7;
