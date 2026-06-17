@@ -40,10 +40,6 @@ a {
   color: var(--primary);
   text-decoration: none;
 }
-a:hover {
-  text-decoration: underline;
-}
-
 h1, h2, h3 {
   margin: 0 0 0.5rem;
   letter-spacing: -0.015em;

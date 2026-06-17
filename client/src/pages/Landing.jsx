@@ -19,7 +19,7 @@ export default function Landing() {
         </span>
         <div className={styles.navRight}>
           <div className={styles.langSwitch}>
-            {Object.keys(LANGUAGES).map((code) => (
+            {Object.keys(LANGUAGES).map((code) => ( 
               <button
                 key={code}
                 className={settings.language === code ? styles.langActive : styles.lang}
@@ -52,9 +52,9 @@ export default function Landing() {
 
       <section className={styles.features}>
         {[
-          [1, "📚"],
-          [2, "✦"],
-          [3, "☀️"],
+          [1, ],
+          [2, ],
+          [3, ],
         ].map(([n, icon]) => (
           <div key={n} className={styles.feature}>
             <span className={styles.featureIcon} aria-hidden="true">

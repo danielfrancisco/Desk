@@ -1,0 +1,15 @@
+# Dev image: runs the Vite dev server (with HMR) instead of an nginx prod build.
+FROM node:20-alpine
+WORKDIR /app
+
+# Install deps first so they're cached and live in the image's node_modules,
+# not shadowed by the bind-mounted source.
+COPY package*.json ./
+RUN npm install
+
+# Source is bind-mounted at runtime (see docker-compose.dev.yml); this COPY is
+# just a fallback so the image is usable on its own.
+COPY . .
+
+EXPOSE 5173
+CMD ["npm", "run", "dev", "--", "--host"]

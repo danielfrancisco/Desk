@@ -5,4 +5,6 @@ uploads/
 *.log
 .env.example
 DOCS.md
+AI_TECHNICAL.md
+LIVE_RELOAD.md
 

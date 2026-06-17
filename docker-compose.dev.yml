@@ -1,0 +1,27 @@
+# Dev override: layer this on top of docker-compose.yml to get a live-reloading
+# (HMR) client. The base file stays a clean production setup.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+services:
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile.dev
+    # !override replaces the base service's port list instead of merging with it.
+    # Without it, Compose concatenates ports, so the dev client inherits BOTH
+    # "8080:80" (from docker-compose.yml) and "8080:5173" — two mappings fighting
+    # over host port 8080 → "Bind for 0.0.0.0:8080 failed: port is already allocated".
+    ports: !override
+      - "8080:5173"          # browse the app at http://localhost:8080
+    volumes:
+      - ./client:/app        # your source, live-mounted into the container
+      - /app/node_modules    # keep the image's node_modules (don't let the mount hide it)
+    environment:
+      # Poll the filesystem for changes — native fs events don't cross the
+      # Docker/WSL boundary reliably, so without this HMR silently won't fire.
+      CHOKIDAR_USEPOLLING: "true"
+      # Vite dev server proxies /api here. Inside the compose network the
+      # backend is reachable as "server", not localhost.
+      VITE_API_TARGET: "http://server:4000"
+    restart: unless-stopped

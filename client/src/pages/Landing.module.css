@@ -33,7 +33,7 @@
 .langSwitch {
   display: flex;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: rgba(255, 255, 255, 0.1);
 }
@@ -44,7 +44,7 @@
   font-size: 0.8rem;
   font-weight: 600;
   background: transparent;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--text);
 }
 .langActive {
   background: #fff;
