@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useT } from "../settings.jsx";
 import styles from "./Assistant.module.css";
@@ -45,8 +45,31 @@ function Message({ msg }) {
   );
 }
 
+// The assistant can drive the UI: when its turn includes a successful `navigate`
+// tool call, route the user straight to that page (zero-click navigation).
+const NAV_ROUTES = {
+  course: (id) => `/courses/${id}`,
+  assignment: (id) => `/assignments/${id}`,
+  file: (id) => `/files/${id}`,
+  home: () => "/",
+};
+
+function navPathFromActions(actions) {
+  if (!Array.isArray(actions)) return null;
+  // Last successful navigate wins (a turn could resolve, then open).
+  for (let i = actions.length - 1; i >= 0; i -= 1) {
+    const a = actions[i];
+    if (a.tool === "navigate" && a.ok) {
+      const build = NAV_ROUTES[a.input?.target];
+      if (build) return build(a.input?.id);
+    }
+  }
+  return null;
+}
+
 export default function Assistant() {
   const t = useT();
+  const navigate = useNavigate();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -78,6 +101,8 @@ export default function Assistant() {
     try {
       const d = await api.post("/ai/chat", { messages: next });
       setMessages([...next, { role: "assistant", content: d.reply }]);
+      const dest = navPathFromActions(d.actions);
+      if (dest) navigate(dest);
     } catch (err) {
       setMessages([
         ...next,

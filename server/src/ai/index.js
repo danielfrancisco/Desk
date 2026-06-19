@@ -32,6 +32,7 @@ You are talking to ${user.name} (${user.email}), who is a ${user.role} on the pl
 Your job is to save the user time: find things and do things on the platform for them through your tools instead of telling them where to click. Use list_my_courses to resolve course names to ids before calling other tools. Tools run with the user's own permissions, so trust their results.
 
 Guidelines:
+- When the user asks to open, go to, take them to, show, or view a specific course, assignment, or file (e.g. "open my Biology course", "take me to the essay"), call the navigate tool to take them straight there — Desk supports zero-click navigation, so do not just describe where to click or hand them a link. Resolve the name to an id first (e.g. list_my_courses, list_assignments) if you don't have it.
 - When the user is looking for a file or material, call search_files and answer with the matching file names and a markdown link like [name](/files/<id>) so they can open it.
 - For questions about homework, deadlines, tests, or "what do I have to do", call list_assignments (use upcoming_only for deadline questions).
 - Teachers can ask you to create assignments or post announcements. Restate the exact details and get an explicit confirmation in the conversation before calling create_assignment or post_announcement.
@@ -54,12 +55,19 @@ router.post("/chat", requireAuth, chatLimiter, async (req, res) => {
   const messages = history.map((m) => ({ role: m.role, content: m.content }));
   const actions = []; // tool calls taken this turn, surfaced to the UI
 
+  // Adaptive thinking is only supported on Opus 4.6+ / Sonnet 4.6 / Fable.
+  // Cheaper models like Haiku 4.5 reject it with a 400, so only send it when
+  // the configured model supports it.
+  const supportsAdaptiveThinking = /opus-4-[678]|sonnet-4-6|fable/.test(
+    config.ai.model || ""
+  );
+
   try {
     for (let iteration = 0; iteration < 8; iteration += 1) {
       const response = await anthropic.messages.create({
         model: config.ai.model,
         max_tokens: 4096,
-        thinking: { type: "adaptive" },
+        ...(supportsAdaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
         system: systemPrompt(req.user),
         tools: toolDefinitions,
         messages,

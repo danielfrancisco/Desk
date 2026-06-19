@@ -11,7 +11,7 @@ const config = {
   seedDemoData: process.env.SEED_DEMO_DATA === "true",
   ai: {
     apiKey: process.env.ANTHROPIC_API_KEY || null,
-    model: process.env.ANTHROPIC_MODEL || "claude-opus-4-8",
+    model: process.env.ANTHROPIC_MODEL,
   },
   billing: {
     stripeSecretKey: process.env.STRIPE_SECRET_KEY || null,

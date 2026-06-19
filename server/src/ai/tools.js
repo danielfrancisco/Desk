@@ -98,6 +98,27 @@ export const toolDefinitions = [
       additionalProperties: false,
     },
   },
+  {
+    name: "navigate",
+    description:
+      "Open a page in the Desk interface for the user — true zero-click navigation, the page opens immediately on their screen. Call this whenever the user asks to open, go to, take me to, show, or view a course, assignment, or file, instead of describing where to click or handing them a link. Resolve names to ids first if needed (e.g. list_my_courses, list_assignments).",
+    input_schema: {
+      type: "object",
+      properties: {
+        target: {
+          type: "string",
+          enum: ["course", "assignment", "file", "home"],
+          description: "Which kind of page to open.",
+        },
+        id: {
+          type: "integer",
+          description: "Id of the course, assignment, or file to open. Omit only when target is 'home'.",
+        },
+      },
+      required: ["target"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function assertCourseAccess(user, courseId) {
@@ -205,6 +226,34 @@ const handlers = {
       [course_id, user.id, title, body]
     );
     return { posted: true, announcement: rows[0] };
+  },
+
+  // Resolves a navigation target to a UI path, enforcing the same access checks
+  // as every other tool — the assistant can never open a page the user couldn't
+  // reach themselves. The client reads this from the turn's `actions` and routes.
+  async navigate(user, { target, id }) {
+    if (target === "home") return { navigated: true, target, id: null };
+
+    const resourceId = Number(id);
+    if (!Number.isInteger(resourceId)) {
+      throw new Error(`A numeric id is required to open a ${target}.`);
+    }
+
+    if (target === "course") {
+      await assertCourseAccess(user, resourceId);
+    } else if (target === "assignment") {
+      const { rows } = await query("SELECT course_id FROM assignments WHERE id = $1", [resourceId]);
+      if (!rows.length) throw new Error(`Assignment ${resourceId} not found.`);
+      await assertCourseAccess(user, rows[0].course_id);
+    } else if (target === "file") {
+      const { rows } = await query("SELECT course_id FROM files WHERE id = $1", [resourceId]);
+      if (!rows.length) throw new Error(`File ${resourceId} not found.`);
+      await assertCourseAccess(user, rows[0].course_id);
+    } else {
+      throw new Error(`Unknown navigation target: ${target}`);
+    }
+
+    return { navigated: true, target, id: resourceId };
   },
 };
 
