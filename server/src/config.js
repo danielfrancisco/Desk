@@ -19,10 +19,24 @@ const config = {
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || null,
     priceUsd: 20,
   },
+  cloud: {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID || null,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || null,
+      redirectUri:
+        process.env.GOOGLE_REDIRECT_URI ||
+        "http://localhost:8080/api/cloud/google/callback",
+      // Required by the in-browser Google Picker (a separate credential from the
+      // OAuth client id/secret). Without it the Picker won't open.
+      apiKey: process.env.GOOGLE_API_KEY || null,
+    },
+  },
 };
 
 export const aiEnabled = () => Boolean(config.ai.apiKey);
 export const stripeEnabled = () =>
   Boolean(config.billing.stripeSecretKey && config.billing.stripePriceId);
+export const googleDriveEnabled = () =>
+  Boolean(config.cloud.google.clientId && config.cloud.google.clientSecret);
 
 export default config;

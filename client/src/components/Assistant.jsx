@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../api.js";
+import { api, downloadFile } from "../api.js";
 import { useT } from "../settings.jsx";
 import styles from "./Assistant.module.css";
 
@@ -51,6 +51,7 @@ const NAV_ROUTES = {
   course: (id) => `/courses/${id}`,
   assignment: (id) => `/assignments/${id}`,
   file: (id) => `/files/${id}`,
+  meeting: (id) => `/meetings/${id}`,
   home: () => "/",
 };
 
@@ -65,6 +66,15 @@ function navPathFromActions(actions) {
     }
   }
   return null;
+}
+
+// File ids the assistant asked to download this turn (e.g. "download all my
+// pending assignment files"). Each runs through the authenticated downloader.
+function downloadsFromActions(actions) {
+  if (!Array.isArray(actions)) return [];
+  return actions
+    .filter((a) => a.tool === "download_file" && a.ok && a.input?.file_id != null)
+    .map((a) => a.input.file_id);
 }
 
 export default function Assistant() {
@@ -101,6 +111,9 @@ export default function Assistant() {
     try {
       const d = await api.post("/ai/chat", { messages: next });
       setMessages([...next, { role: "assistant", content: d.reply }]);
+      for (const fileId of downloadsFromActions(d.actions)) {
+        downloadFile(fileId).catch(() => {});
+      }
       const dest = navPathFromActions(d.actions);
       if (dest) navigate(dest);
     } catch (err) {

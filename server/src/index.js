@@ -1,7 +1,7 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import config, { aiEnabled } from "./config.js";
+import config, { aiEnabled, googleDriveEnabled } from "./config.js";
 import { migrate, waitForDb } from "./db.js";
 import { seedIfEmpty } from "./seed.js";
 import authRoutes from "./routes/auth.js";
@@ -10,6 +10,8 @@ import assignmentRoutes, { courseAssignments } from "./routes/assignments.js";
 import submissionRoutes, { assignmentSubmissions } from "./routes/submissions.js";
 import fileRoutes, { courseFiles } from "./routes/files.js";
 import { courseAnnouncements } from "./routes/announcements.js";
+import meetingRoutes, { courseMeetings } from "./routes/meetings.js";
+import cloudRoutes from "./routes/cloud.js";
 import billingRoutes, { stripeWebhook } from "./routes/billing.js";
 import brandingRoutes from "./routes/branding.js";
 import aiRoutes from "./ai/index.js";
@@ -39,12 +41,16 @@ app.use("/api/courses", paywalled, courseRoutes);
 app.use("/api/courses/:courseId/assignments", paywalled, courseAssignments);
 app.use("/api/courses/:courseId/files", paywalled, courseFiles);
 app.use("/api/courses/:courseId/announcements", paywalled, courseAnnouncements);
+app.use("/api/courses/:courseId/meetings", paywalled, courseMeetings);
 app.use("/api/assignments", paywalled, assignmentRoutes);
+app.use("/api/meetings", paywalled, meetingRoutes);
 app.use("/api/assignments/:assignmentId/submissions", paywalled, assignmentSubmissions);
 app.use("/api/submissions", paywalled, submissionRoutes);
 app.use("/api/files", paywalled, fileRoutes);
 app.use("/api/ai/chat", paywalled); // /api/ai/status stays open for the client
 app.use("/api/ai", aiRoutes);
+// Cloud connectors guard per-route (the OAuth callback must stay public).
+app.use("/api/cloud", cloudRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 
@@ -64,6 +70,7 @@ async function main() {
   app.listen(config.port, () => {
     console.log(`Desk API listening on :${config.port}`);
     console.log(`AI features: ${aiEnabled() ? `enabled (${config.ai.model})` : "disabled (no ANTHROPIC_API_KEY)"}`);
+    console.log(`Google Drive: ${googleDriveEnabled() ? "enabled" : "disabled (no GOOGLE_CLIENT_ID/SECRET)"}`);
   });
 }
 

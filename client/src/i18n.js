@@ -92,7 +92,7 @@ export const dict = {
     tab_assignments: "Assignments",
     tab_files: "Files",
     tab_announcements: "Announcements",
-    tab_people: "People",
+    tab_people: "Class members",
     homework: "homework",
     test: "test",
     activity: "activity",
@@ -137,6 +137,31 @@ export const dict = {
     feedback_ph: "Feedback (optional)",
     save_grade: "Save grade",
 
+    // meetings, attachments, preview
+    new_meeting: "+ New meeting",
+    meeting_title_ph: "Meeting title",
+    meeting_link_ph: "Meeting link (Zoom, Meet, …)",
+    schedule_meeting: "Schedule meeting",
+    join_meeting: "Join meeting",
+    meeting_when: "When:",
+    meeting_host: "Host",
+    attached_files: "Attached files",
+    attach_file: "Attach file",
+    attach_completed_file: "Attach your completed file (optional)",
+    submission_link_ph: "Or paste a link to your work (optional)",
+    current_file: "Current file",
+    download_file: "Download file",
+    remove: "Remove",
+    material_for: "Material for",
+    submission_for: "Submission for",
+    connect_drive: "Connect Google Drive",
+    import_from_cloud: "Import from cloud",
+    coming_soon: "coming soon",
+    disconnect: "Disconnect",
+    drive_needs_api_key: "Google Picker needs an API key — set GOOGLE_API_KEY on the server.",
+    confirm_delete_file: "Delete “{name}”? This cannot be undone.",
+    confirm_delete_file: "Delete “{name}”? This cannot be undone.",
+
     // assistant
     assistant_title: "Desk Assistant",
     assistant_hint:
@@ -151,7 +176,7 @@ export const dict = {
     download_failed:
       "Could not download this file (it may not exist or you may not have access).",
     back_dashboard: "← Back to dashboard",
-
+   
     // landing
     landing_hero: "Teach and learn. Skip the busywork.",
     landing_sub:
@@ -258,7 +283,7 @@ export const dict = {
     tab_assignments: "Trabajos",
     tab_files: "Archivos",
     tab_announcements: "Anuncios",
-    tab_people: "Personas",
+    tab_people: "Integrantes de la clase",
     homework: "tarea",
     test: "examen",
     activity: "actividad",
@@ -301,6 +326,30 @@ export const dict = {
     graded: "calificado",
     feedback_ph: "Comentarios (opcional)",
     save_grade: "Guardar nota",
+
+    // reuniones, adjuntos, vista previa
+    new_meeting: "+ Nueva reunión",
+    meeting_title_ph: "Título de la reunión",
+    meeting_link_ph: "Enlace de la reunión (Zoom, Meet, …)",
+    schedule_meeting: "Programar reunión",
+    join_meeting: "Unirse a la reunión",
+    meeting_when: "Cuándo:",
+    meeting_host: "Anfitrión",
+    attached_files: "Archivos adjuntos",
+    attach_file: "Adjuntar archivo",
+    attach_completed_file: "Adjunta tu archivo completado (opcional)",
+    submission_link_ph: "O pega un enlace a tu trabajo (opcional)",
+    current_file: "Archivo actual",
+    download_file: "Descargar archivo",
+    remove: "Quitar",
+    material_for: "Material para",
+    submission_for: "Entrega para",
+    connect_drive: "Conectar Google Drive",
+    import_from_cloud: "Importar desde la nube",
+    coming_soon: "próximamente",
+    disconnect: "Desconectar",
+    drive_needs_api_key: "Google Picker necesita una API key — define GOOGLE_API_KEY en el servidor.",
+    confirm_delete_file: "¿Eliminar «{name}»? Esta acción no se puede deshacer.",
 
     assistant_title: "Asistente de Desk",
     assistant_hint:

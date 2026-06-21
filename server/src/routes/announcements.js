@@ -10,8 +10,11 @@ courseAnnouncements.use(requireAuth, requireCourseAccess);
 courseAnnouncements.get("/", async (req, res, next) => {
   try {
     const { rows } = await query(
-      `SELECT a.id, a.title, a.body, a.created_at, u.name AS author_name
-       FROM announcements a JOIN users u ON u.id = a.author_id
+      `SELECT a.id, a.title, a.body, a.created_at, a.meeting_id,
+              m.join_url, m.scheduled_at, u.name AS author_name
+       FROM announcements a
+       JOIN users u ON u.id = a.author_id
+       LEFT JOIN meetings m ON m.id = a.meeting_id
        WHERE a.course_id = $1 ORDER BY a.created_at DESC`,
       [req.courseId]
     );

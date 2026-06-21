@@ -90,8 +90,54 @@ CREATE TABLE IF NOT EXISTS announcements (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Video meetings: a teacher schedules a meeting (a pasted Zoom/Meet/etc. link)
+-- and invites the course. Surfaced through announcements.
+CREATE TABLE IF NOT EXISTS meetings (
+  id           SERIAL PRIMARY KEY,
+  course_id    INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  host_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL,
+  join_url     TEXT NOT NULL,
+  scheduled_at TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Files attached to an assignment (the homework/test material a teacher hands out).
+-- Reuses the existing per-course files; a join row links one to an assignment.
+CREATE TABLE IF NOT EXISTS assignment_files (
+  id            SERIAL PRIMARY KEY,
+  assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+  file_id       INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (assignment_id, file_id)
+);
+
+-- A submission can now also be a link (e.g. a cloud doc) in addition to text/file.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS link_url TEXT;
+
+-- An announcement can carry a meeting invite (renders a Join button).
+ALTER TABLE announcements ADD COLUMN IF NOT EXISTS meeting_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL;
+
 CREATE INDEX IF NOT EXISTS idx_enrollments_user    ON enrollments(user_id);
 CREATE INDEX IF NOT EXISTS idx_assignments_course  ON assignments(course_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);
 CREATE INDEX IF NOT EXISTS idx_files_course        ON files(course_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_course ON announcements(course_id);
+-- Per-user connected cloud-storage accounts (Google Drive, …). One row per
+-- (user, provider). Tokens are managed/refreshed server-side.
+CREATE TABLE IF NOT EXISTS cloud_accounts (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider      TEXT NOT NULL,
+  account_email TEXT,
+  access_token  TEXT NOT NULL,
+  refresh_token TEXT,
+  expires_at    TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, provider)
+);
+
+CREATE INDEX IF NOT EXISTS idx_meetings_course      ON meetings(course_id);
+CREATE INDEX IF NOT EXISTS idx_assignment_files_assignment ON assignment_files(assignment_id);
+CREATE INDEX IF NOT EXISTS idx_cloud_accounts_user  ON cloud_accounts(user_id);

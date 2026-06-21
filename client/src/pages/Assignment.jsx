@@ -1,13 +1,80 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../api.js";
+import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate } from "../i18n.js";
 import styles from "./Assignment.module.css";
 
+// Files attached to the assignment (the homework/test material), with an optional
+// remove control for the teacher.
+function AttachedFiles({ files, onDetach }) {
+  const { t } = useSettings();
+  if (!files?.length) return null;
+  return (
+    <div className={styles.attachments}>
+      <p className={styles.meta}>{t("attached_files")}</p>
+      <ul className={styles.fileList}>
+        {files.map((f) => (
+          <li key={f.id} className={styles.fileRow}>
+            <button className={styles.fileLink} onClick={() => downloadFile(f.id, f.original_name)}>
+              {f.original_name}
+            </button>
+            {onDetach && (
+              <button className={styles.linkBtn} type="button" onClick={() => onDetach(f.id)}>
+                {t("remove")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Teacher uploads a material file (Word/PPT/Excel/PDF…) and attaches it in one step.
+function TeacherAttach({ assignment, onChanged }) {
+  const { t } = useSettings();
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const attach = async (e) => {
+    e.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("description", `${t("material_for")} ${assignment.title}`);
+      const up = await api.upload(`/courses/${assignment.course_id}/files`, fd);
+      await api.post(`/assignments/${assignment.id}/files`, { file_id: up.file.id });
+      setFile(null);
+      e.target.reset?.();
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className={styles.formRow} onSubmit={attach}>
+      <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+      <button className={styles.primaryBtn} disabled={!file || busy}>
+        {busy ? t("uploading") : t("attach_file")}
+      </button>
+      {error && <p className={styles.error}>{error}</p>}
+    </form>
+  );
+}
+
 function SubmitBox({ assignment, submission, onSubmitted }) {
   const { t, lang } = useSettings();
   const [content, setContent] = useState(submission?.content || "");
+  const [linkUrl, setLinkUrl] = useState(submission?.link_url || "");
+  const [file, setFile] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +85,21 @@ function SubmitBox({ assignment, submission, onSubmitted }) {
     setBusy(true);
     setError("");
     try {
-      await api.post(`/assignments/${assignment.id}/submissions`, { content });
+      // Upload the completed file to the course first (if one was chosen), then
+      // submit referencing its id. Reuses any previously submitted file otherwise.
+      let fileId = submission?.file_id || null;
+      if (file) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("description", `${t("submission_for")} ${assignment.title}`);
+        const up = await api.upload(`/courses/${assignment.course_id}/files`, fd);
+        fileId = up.file.id;
+      }
+      await api.post(`/assignments/${assignment.id}/submissions`, {
+        content,
+        file_id: fileId,
+        link_url: linkUrl,
+      });
       onSubmitted();
     } catch (err) {
       setError(err.message);
@@ -35,7 +116,15 @@ function SubmitBox({ assignment, submission, onSubmitted }) {
         </h3>
         {submission.feedback && <p className={styles.feedback}>“{submission.feedback}”</p>}
         <p className={styles.meta}>{t("your_submission_label")}</p>
-        <p className={styles.submissionText}>{submission.content}</p>
+        {submission.content && <p className={styles.submissionText}>{submission.content}</p>}
+        {submission.file_id && (
+          <button className={styles.fileLink} onClick={() => downloadFile(submission.file_id, submission.file_name)}>
+            {submission.file_name || t("download_file")}
+          </button>
+        )}
+        {submission.link_url && (
+          <a href={submission.link_url} target="_blank" rel="noreferrer">{submission.link_url}</a>
+        )}
       </div>
     );
   }
@@ -53,7 +142,16 @@ function SubmitBox({ assignment, submission, onSubmitted }) {
         placeholder={t("answer_ph")}
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        required
+      />
+      <label className={styles.meta}>{t("attach_completed_file")}</label>
+      <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+      {submission?.file_id && !file && (
+        <p className={styles.meta}>{t("current_file")}: {submission.file_name}</p>
+      )}
+      <input
+        placeholder={t("submission_link_ph")}
+        value={linkUrl}
+        onChange={(e) => setLinkUrl(e.target.value)}
       />
       {error && <p className={styles.error}>{error}</p>}
       <button className={styles.primaryBtn} disabled={busy}>
@@ -107,7 +205,15 @@ function GradingTable({ assignment }) {
             <span className={styles.meta}>{fmtDate(s.submitted_at, lang)}</span>
             {s.graded_at && <span className={styles.gradedBadge}>{t("graded")}: {s.grade}</span>}
           </div>
-          <p className={styles.submissionText}>{s.content}</p>
+          {s.content && <p className={styles.submissionText}>{s.content}</p>}
+          {s.file_id && (
+            <button className={styles.fileLink} onClick={() => downloadFile(s.file_id, s.file_name)}>
+              {s.file_name || t("download_file")}
+            </button>
+          )}
+          {s.link_url && (
+            <a href={s.link_url} target="_blank" rel="noreferrer">{s.link_url}</a>
+          )}
           <div className={styles.gradeRow}>
             <input
               type="number"
@@ -151,6 +257,9 @@ export default function Assignment() {
 
   const { assignment, submission } = data;
 
+  const detach = (fileId) =>
+    api.delete(`/assignments/${assignment.id}/files/${fileId}`).then(load).catch((e) => setError(e.message));
+
   return (
     <div>
       <Link to={`/courses/${assignment.course_id}`} className={styles.back}>
@@ -166,6 +275,9 @@ export default function Assignment() {
       {assignment.instructions && (
         <p className={styles.instructions}>{assignment.instructions}</p>
       )}
+
+      <AttachedFiles files={assignment.files} onDetach={assignment.is_teacher ? detach : undefined} />
+      {assignment.is_teacher && <TeacherAttach assignment={assignment} onChanged={load} />}
 
       {assignment.is_teacher ? (
         <GradingTable assignment={assignment} />

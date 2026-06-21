@@ -101,21 +101,96 @@ export const toolDefinitions = [
   {
     name: "navigate",
     description:
-      "Open a page in the Desk interface for the user — true zero-click navigation, the page opens immediately on their screen. Call this whenever the user asks to open, go to, take me to, show, or view a course, assignment, or file, instead of describing where to click or handing them a link. Resolve names to ids first if needed (e.g. list_my_courses, list_assignments).",
+      "Open a page in the Desk interface for the user — true zero-click navigation, the page opens immediately on their screen. Call this whenever the user asks to open, go to, take me to, show, view, or join a course, assignment, file, or meeting, instead of describing where to click or handing them a link. Resolve names to ids first if needed (e.g. list_my_courses, list_assignments, list_meetings). To join a meeting, navigate to its meeting page.",
     input_schema: {
       type: "object",
       properties: {
         target: {
           type: "string",
-          enum: ["course", "assignment", "file", "home"],
+          enum: ["course", "assignment", "file", "meeting", "home"],
           description: "Which kind of page to open.",
         },
         id: {
           type: "integer",
-          description: "Id of the course, assignment, or file to open. Omit only when target is 'home'.",
+          description: "Id of the course, assignment, file, or meeting to open. Omit only when target is 'home'.",
         },
       },
       required: ["target"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_meetings",
+    description:
+      "List video meetings for the user's courses, including the join_url. Use this for 'join the latest meeting', 'what meetings do I have', or to find a meeting id before navigating to it.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer", description: "Restrict to one course. Omit for all of the user's courses." },
+        upcoming_only: { type: "boolean", description: "If true, only meetings scheduled in the future." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_meeting",
+    description:
+      "Schedule a video meeting for a course and invite the students (posts an announcement with a Join button). Teachers only. The user must give you the meeting link (a Zoom/Meet/Teams/etc. URL) — you cannot create the video room yourself. Confirm the title and link before calling.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer" },
+        title: { type: "string" },
+        join_url: { type: "string", description: "The meeting link the teacher provides (http/https)." },
+        scheduled_at: {
+          type: "string",
+          description: "When the meeting starts, as an ISO 8601 timestamp. Omit if not scheduled.",
+        },
+      },
+      required: ["course_id", "title", "join_url"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "attach_file_to_assignment",
+    description:
+      "Attach an existing course file (e.g. the homework/test document) to an assignment so students can download it. Teachers only. The file must already be uploaded to the course — you cannot upload new files yourself; ask the teacher to upload it via the Files section first, then attach it by id (use search_files to find the id).",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        file_id: { type: "integer" },
+      },
+      required: ["assignment_id", "file_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "submit_assignment",
+    description:
+      "Submit a student's work to an assignment — text, an already-uploaded file (by id), and/or a link (e.g. a cloud document). You cannot upload a new file yourself; if the student needs to upload one, tell them to use the Submit area on the assignment page. Provide at least one of content, file_id, or link_url.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        content: { type: "string", description: "Typed answer text." },
+        file_id: { type: "integer", description: "Id of an already-uploaded course file to submit." },
+        link_url: { type: "string", description: "A link to the work (http/https), e.g. a cloud doc." },
+      },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "download_file",
+    description:
+      "Download a file to the user's device. Call this once per file — e.g. for 'download all my pending assignment files', resolve the pending assignments with list_assignments (each includes its attached files) and call download_file for each file id. The download happens immediately in the user's browser.",
+    input_schema: {
+      type: "object",
+      properties: {
+        file_id: { type: "integer" },
+      },
+      required: ["file_id"],
       additionalProperties: false,
     },
   },
@@ -178,11 +253,18 @@ const handlers = {
     const { rows } = await query(
       `SELECT a.id, a.title, a.type, a.points, a.due_at, a.instructions,
               c.name AS course_name, c.id AS course_id,
-              s.id IS NOT NULL AS submitted, s.grade
+              s.id IS NOT NULL AS submitted, s.grade,
+              COALESCE(af.files, '[]'::json) AS files
        FROM assignments a
        JOIN courses c ON c.id = a.course_id
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = $1
        LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = $1
+       LEFT JOIN (
+         SELECT af.assignment_id,
+                json_agg(json_build_object('id', f.id, 'name', f.original_name) ORDER BY af.id) AS files
+         FROM assignment_files af JOIN files f ON f.id = af.file_id
+         GROUP BY af.assignment_id
+       ) af ON af.assignment_id = a.id
        WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
          ${filters.length ? "AND " + filters.join(" AND ") : ""}
        ORDER BY a.due_at NULLS LAST
@@ -249,11 +331,135 @@ const handlers = {
       const { rows } = await query("SELECT course_id FROM files WHERE id = $1", [resourceId]);
       if (!rows.length) throw new Error(`File ${resourceId} not found.`);
       await assertCourseAccess(user, rows[0].course_id);
+    } else if (target === "meeting") {
+      const { rows } = await query("SELECT course_id FROM meetings WHERE id = $1", [resourceId]);
+      if (!rows.length) throw new Error(`Meeting ${resourceId} not found.`);
+      await assertCourseAccess(user, rows[0].course_id);
     } else {
       throw new Error(`Unknown navigation target: ${target}`);
     }
 
     return { navigated: true, target, id: resourceId };
+  },
+
+  async list_meetings(user, { course_id, upcoming_only } = {}) {
+    if (course_id) await assertCourseAccess(user, course_id);
+    const params = [user.id];
+    const filters = [];
+    if (course_id) {
+      params.push(course_id);
+      filters.push(`m.course_id = $${params.length}`);
+    }
+    if (upcoming_only) filters.push("m.scheduled_at IS NOT NULL AND m.scheduled_at > now()");
+    const { rows } = await query(
+      `SELECT m.id, m.title, m.join_url, m.scheduled_at, m.created_at,
+              c.name AS course_name, c.id AS course_id
+       FROM meetings m
+       JOIN courses c ON c.id = m.course_id
+       LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = $1
+       WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
+         ${filters.length ? "AND " + filters.join(" AND ") : ""}
+       ORDER BY m.scheduled_at DESC NULLS LAST, m.created_at DESC
+       LIMIT 25`,
+      params
+    );
+    return rows;
+  },
+
+  async create_meeting(user, { course_id, title, join_url, scheduled_at }) {
+    if (!(await isCourseTeacher(user.id, course_id))) {
+      throw new Error("Only the teacher of this course can schedule meetings.");
+    }
+    let url;
+    try {
+      url = new URL(String(join_url).trim());
+      if (!/^https?:$/.test(url.protocol)) throw new Error();
+    } catch {
+      throw new Error("join_url must be a valid http(s) meeting link.");
+    }
+    const { rows } = await query(
+      `INSERT INTO meetings (course_id, host_id, title, join_url, scheduled_at)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, title, join_url, scheduled_at`,
+      [course_id, user.id, title, url.toString(), scheduled_at || null]
+    );
+    const meeting = rows[0];
+    await query(
+      `INSERT INTO announcements (course_id, author_id, title, body, meeting_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [course_id, user.id, `📹 ${meeting.title}`, `Online meeting. Join: ${meeting.join_url}`, meeting.id]
+    );
+    return { created: true, meeting };
+  },
+
+  async attach_file_to_assignment(user, { assignment_id, file_id }) {
+    const { rows } = await query("SELECT course_id FROM assignments WHERE id = $1", [assignment_id]);
+    if (!rows.length) throw new Error(`Assignment ${assignment_id} not found.`);
+    const courseId = rows[0].course_id;
+    if (!(await isCourseTeacher(user.id, courseId))) {
+      throw new Error("Only the teacher of this course can attach files to assignments.");
+    }
+    const fileOk = await query("SELECT 1 FROM files WHERE id = $1 AND course_id = $2", [file_id, courseId]);
+    if (!fileOk.rows.length) throw new Error(`File ${file_id} is not a file of this course.`);
+    await query(
+      `INSERT INTO assignment_files (assignment_id, file_id) VALUES ($1, $2)
+       ON CONFLICT (assignment_id, file_id) DO NOTHING`,
+      [assignment_id, file_id]
+    );
+    return { attached: true, assignment_id, file_id };
+  },
+
+  async submit_assignment(user, { assignment_id, content, file_id, link_url }) {
+    const { rows } = await query("SELECT course_id FROM assignments WHERE id = $1", [assignment_id]);
+    if (!rows.length) throw new Error(`Assignment ${assignment_id} not found.`);
+    const courseId = rows[0].course_id;
+    await assertCourseAccess(user, courseId);
+    if (await isCourseTeacher(user.id, courseId)) {
+      throw new Error("Teachers cannot submit to their own assignments.");
+    }
+    if (!content?.trim() && !file_id && !link_url?.trim()) {
+      throw new Error("Provide content, a file_id, or a link_url to submit.");
+    }
+    let normalizedLink = null;
+    if (link_url?.trim()) {
+      try {
+        const u = new URL(link_url.trim());
+        if (!/^https?:$/.test(u.protocol)) throw new Error();
+        normalizedLink = u.toString();
+      } catch {
+        throw new Error("link_url must be a valid http(s) link.");
+      }
+    }
+    if (file_id) {
+      const fileOk = await query("SELECT 1 FROM files WHERE id = $1 AND course_id = $2", [file_id, courseId]);
+      if (!fileOk.rows.length) throw new Error(`File ${file_id} is not a file of this course.`);
+    }
+    const result = await query(
+      `INSERT INTO submissions (assignment_id, student_id, content, file_id, link_url)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (assignment_id, student_id)
+       DO UPDATE SET content = EXCLUDED.content,
+                     file_id = EXCLUDED.file_id,
+                     link_url = EXCLUDED.link_url,
+                     submitted_at = now()
+       WHERE submissions.graded_at IS NULL
+       RETURNING id, submitted_at`,
+      [assignment_id, user.id, content?.trim() || "", file_id || null, normalizedLink]
+    );
+    if (result.rows.length === 0) {
+      throw new Error("This submission was already graded and can no longer be changed.");
+    }
+    return { submitted: true, assignment_id };
+  },
+
+  // Client-executed: the server only validates access and echoes the file id/name;
+  // Assistant.jsx triggers the authenticated download from the turn's `actions`.
+  async download_file(user, { file_id }) {
+    const { rows } = await query("SELECT id, course_id, original_name FROM files WHERE id = $1", [file_id]);
+    const file = rows[0];
+    if (!file || !(await canAccessCourse(user.id, file.course_id))) {
+      throw new Error(`File ${file_id} not found.`);
+    }
+    return { download: true, file_id: file.id, name: file.original_name };
   },
 };
 

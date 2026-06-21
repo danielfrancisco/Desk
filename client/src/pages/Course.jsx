@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate } from "../i18n.js";
+import { pickGoogleDriveFile, downloadDriveFile } from "../googlePicker.js";
+import { GoogleDriveLogo, OneDriveLogo, DropboxLogo } from "../components/CloudIcons.jsx";
 import styles from "./Course.module.css";
 
 const TABS = ["assignments", "files", "announcements", "people"];
@@ -13,6 +15,108 @@ const fmtSize = (bytes) => {
   if (b > 1024) return `${(b / 1024).toFixed(0)} KB`;
   return `${b} B`;
 };
+
+// Row of cloud-storage provider buttons. Clicking a connected Google Drive logo
+// opens Google's visual file Picker; the picked file is imported into this course.
+// OneDrive and Dropbox are shown but not wired up yet.
+function CloudBar({ courseId, onImported }) {
+  const { t } = useSettings();
+  const [drive, setDrive] = useState(null); // { enabled, connected, email }
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(
+    () => api.get("/cloud/status").then((d) => setDrive(d.google)).catch(() => setDrive({ enabled: false })),
+    []
+  );
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  if (!drive || !drive.enabled) return null;
+
+  const connect = async () => {
+    setError("");
+    try {
+      // Come back to this course's Files tab after the OAuth round-trip.
+      const returnTo = encodeURIComponent(`${window.location.pathname}?tab=files`);
+      const { url } = await api.get(`/cloud/google/connect?return=${returnTo}`);
+      window.location.href = url;
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const openDrive = async () => {
+    setError("");
+    setBusy(true);
+    try {
+      const cfg = await api.get("/cloud/google/picker-token");
+      if (!cfg.api_key) {
+        setError(t("drive_needs_api_key"));
+        return;
+      }
+      const picked = await pickGoogleDriveFile({
+        accessToken: cfg.access_token,
+        apiKey: cfg.api_key,
+        appId: cfg.app_id,
+      });
+      if (!picked) return;
+      // Download in the browser with the Picker's token, then upload to Desk.
+      const file = await downloadDriveFile({ accessToken: cfg.access_token, ...picked });
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("description", "Imported from Google Drive");
+      await api.upload(`/courses/${courseId}/files`, fd);
+      onImported?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disconnect = async () => {
+    setError("");
+    try {
+      await api.post("/cloud/google/disconnect");
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div className={styles.cloudBox}>
+      <span className={styles.cloudLabel}>{t("import_from_cloud")}</span>
+      <div className={styles.cloudBar}>
+        <button
+          type="button"
+          className={styles.cloudBtn}
+          data-connected={drive.connected || undefined}
+          disabled={busy}
+          onClick={drive.connected ? openDrive : connect}
+          title={drive.connected ? (drive.email || "Google Drive") : t("connect_drive")}
+        >
+          <GoogleDriveLogo />
+          {drive.connected && <span className={styles.cloudDot} aria-hidden="true" />}
+        </button>
+        <button type="button" className={styles.cloudBtn} disabled title={`OneDrive — ${t("coming_soon")}`}>
+          <OneDriveLogo />
+        </button>
+        <button type="button" className={styles.cloudBtn} disabled title={`Dropbox — ${t("coming_soon")}`}>
+          <DropboxLogo />
+        </button>
+        {drive.connected && (
+          <button type="button" className={styles.cloudDisconnect} onClick={disconnect}>
+            {t("disconnect")}
+          </button>
+        )}
+      </div>
+      {error && <p className={styles.error}>{error}</p>}
+    </div>
+  );
+}
 
 function Assignments({ courseId, isTeacher }) {
   const { t, lang } = useSettings();
@@ -140,8 +244,21 @@ function Files({ courseId }) {
     }
   };
 
+  const remove = async (id, name) => {
+    if (!window.confirm(t("confirm_delete_file", { name }))) return;
+    setError("");
+    try {
+      await api.delete(`/files/${id}`);
+      load(q);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div>
+      <CloudBar courseId={courseId} onImported={() => load(q)} />
+
       <form className={styles.formRow} onSubmit={search}>
         <input placeholder={t("search_files")} value={q} onChange={(e) => setQ(e.target.value)} />
         <button className={styles.primaryBtn}>{t("search")}</button>
@@ -170,6 +287,15 @@ function Files({ courseId }) {
               {f.description && `${f.description} · `}
               {fmtSize(f.size_bytes)} · {t("by")} {f.uploader_name}
             </span>
+            {f.can_delete && (
+              <button
+                className={styles.deleteBtn}
+                onClick={() => remove(f.id, f.original_name)}
+                title={t("remove")}
+              >
+                {t("remove")}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -182,6 +308,8 @@ function Announcements({ courseId, isTeacher }) {
   const [items, setItems] = useState(null);
   const [form, setForm] = useState({ title: "", body: "" });
   const [showForm, setShowForm] = useState(false);
+  const [meeting, setMeeting] = useState({ title: "", join_url: "", scheduled_at: "" });
+  const [showMeeting, setShowMeeting] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(
@@ -204,18 +332,48 @@ function Announcements({ courseId, isTeacher }) {
     }
   };
 
+  const submitMeeting = async (e) => {
+    e.preventDefault();
+    setError("");
+    try {
+      await api.post(`/courses/${courseId}/meetings`, {
+        title: meeting.title,
+        join_url: meeting.join_url,
+        scheduled_at: meeting.scheduled_at ? new Date(meeting.scheduled_at).toISOString() : null,
+      });
+      setMeeting({ title: "", join_url: "", scheduled_at: "" });
+      setShowMeeting(false);
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
     <div>
       {isTeacher && (
-        <button className={styles.primaryBtn} onClick={() => setShowForm(!showForm)}>
-          {showForm ? t("cancel") : t("new_announcement")}
-        </button>
+        <div className={styles.btnRow}>
+          <button className={styles.primaryBtn} onClick={() => setShowForm(!showForm)}>
+            {showForm ? t("cancel") : t("new_announcement")}
+          </button>
+          <button className={styles.primaryBtn} onClick={() => setShowMeeting(!showMeeting)}>
+            {showMeeting ? t("cancel") : t("new_meeting")}
+          </button>
+        </div>
       )}
       {showForm && (
         <form className={styles.stackForm} onSubmit={submit}>
           <input placeholder={t("title_ph")} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
           <textarea placeholder={t("message_ph")} rows={3} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
           <button className={styles.primaryBtn}>{t("post")}</button>
+        </form>
+      )}
+      {showMeeting && (
+        <form className={styles.stackForm} onSubmit={submitMeeting}>
+          <input placeholder={t("meeting_title_ph")} value={meeting.title} onChange={(e) => setMeeting({ ...meeting, title: e.target.value })} required />
+          <input placeholder={t("meeting_link_ph")} value={meeting.join_url} onChange={(e) => setMeeting({ ...meeting, join_url: e.target.value })} required />
+          <input type="datetime-local" value={meeting.scheduled_at} onChange={(e) => setMeeting({ ...meeting, scheduled_at: e.target.value })} />
+          <button className={styles.primaryBtn}>{t("schedule_meeting")}</button>
         </form>
       )}
       {error && <p className={styles.error}>{error}</p>}
@@ -225,6 +383,19 @@ function Announcements({ courseId, isTeacher }) {
         <article key={a.id} className={styles.announcement}>
           <h3>{a.title}</h3>
           <p className={styles.announcementBody}>{a.body}</p>
+          {a.join_url && (
+            <p>
+              {a.scheduled_at && (
+                <span className={styles.itemMeta}>{t("meeting_when")} {fmtDate(a.scheduled_at, lang)} · </span>
+              )}
+              <button
+                className={styles.primaryBtn}
+                onClick={() => window.open(a.join_url, "_blank", "noopener,noreferrer")}
+              >
+                {t("join_meeting")}
+              </button>
+            </p>
+          )}
           <p className={styles.itemMeta}>
             {a.author_name} · {fmtDate(a.created_at, lang)}
           </p>
@@ -236,10 +407,12 @@ function Announcements({ courseId, isTeacher }) {
 
 export default function Course() {
   const { courseId } = useParams();
+  const [searchParams] = useSearchParams();
   const { t } = useSettings();
   const [course, setCourse] = useState(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("assignments");
+  const initialTab = searchParams.get("tab");
+  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : "assignments");
 
   useEffect(() => {
     api

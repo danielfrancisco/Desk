@@ -10,6 +10,7 @@ import Admin from "./pages/Admin.jsx";
 import Course from "./pages/Course.jsx";
 import Assignment from "./pages/Assignment.jsx";
 import FileDownload from "./pages/FileDownload.jsx";
+import MeetingJoin from "./pages/MeetingJoin.jsx";
 
 // Visitors see the landing page at "/", logged-in users without an active
 // subscription hit the paywall, subscribers get the app.
@@ -41,6 +42,7 @@ export default function App() {
         <Route path="courses/:courseId" element={<Course />} />
         <Route path="assignments/:assignmentId" element={<Assignment />} />
         <Route path="files/:fileId" element={<FileDownload />} />
+        <Route path="meetings/:meetingId" element={<MeetingJoin />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
