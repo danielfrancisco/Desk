@@ -194,6 +194,19 @@ export const toolDefinitions = [
       additionalProperties: false,
     },
   },
+  {
+    name: "delete_course",
+    description:
+      "Delete one of the teacher's OWN courses. This does NOT delete immediately — it opens a confirmation in the app where the teacher must type the course name to confirm. Only the course's own teacher can delete it. Resolve the course name to an id with list_my_courses first. After calling, tell the user you've opened a confirmation in the app; never claim the course is already deleted.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer" },
+      },
+      required: ["course_id"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function assertCourseAccess(user, courseId) {
@@ -460,6 +473,23 @@ const handlers = {
       throw new Error(`File ${file_id} not found.`);
     }
     return { download: true, file_id: file.id, name: file.original_name };
+  },
+
+  // Client-confirmed: the server only verifies ownership. The actual delete waits
+  // for the teacher to confirm (by typing the course name) in the in-app dialog,
+  // which then calls DELETE /api/courses/:id. Nothing is deleted here.
+  async delete_course(user, { course_id }) {
+    const { rows } = await query("SELECT id, name, teacher_id FROM courses WHERE id = $1", [course_id]);
+    const course = rows[0];
+    if (!course || course.teacher_id !== user.id) {
+      throw new Error(`Course ${course_id} not found, or you are not its teacher.`);
+    }
+    return {
+      pending_confirmation: true,
+      course_id: course.id,
+      name: course.name,
+      note: "Awaiting the teacher's confirmation in the app — the course is NOT deleted yet.",
+    };
   },
 };
 

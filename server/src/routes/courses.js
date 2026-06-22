@@ -1,8 +1,13 @@
 import { Router } from "express";
 import crypto from "node:crypto";
+import { unlink } from "node:fs/promises";
+import { resolve, join, basename } from "node:path";
+import config from "../config.js";
 import { query } from "../db.js";
 import { requireAuth, requireTeacher } from "../middleware/auth.js";
 import { requireCourseAccess } from "../middleware/courseAccess.js";
+
+const uploadDir = resolve(config.uploadDir);
 
 const router = Router();
 router.use(requireAuth);
@@ -92,6 +97,46 @@ router.get("/:courseId", requireCourseAccess, async (req, res, next) => {
         students: people.rows,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Edit a course's name/description (owning teacher only).
+router.patch("/:courseId", requireCourseAccess, async (req, res, next) => {
+  try {
+    const { rows } = await query("SELECT teacher_id FROM courses WHERE id = $1", [req.courseId]);
+    if (!rows[0] || rows[0].teacher_id !== req.user.id) {
+      return res.status(403).json({ error: "Only the course teacher can edit this course" });
+    }
+    const { name, description } = req.body || {};
+    if (!name?.trim()) return res.status(400).json({ error: "name is required" });
+    const updated = await query(
+      "UPDATE courses SET name = $1, description = $2 WHERE id = $3 RETURNING *",
+      [name.trim(), description?.trim() || "", req.courseId]
+    );
+    res.json({ course: updated.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Delete a course (owning teacher only). FK cascades remove its enrollments,
+// assignments, submissions, files, announcements and meetings; we also unlink the
+// stored file blobs from disk so nothing is left orphaned.
+router.delete("/:courseId", requireCourseAccess, async (req, res, next) => {
+  try {
+    const { rows } = await query("SELECT teacher_id FROM courses WHERE id = $1", [req.courseId]);
+    const course = rows[0];
+    if (!course || course.teacher_id !== req.user.id) {
+      return res.status(403).json({ error: "Only the course teacher can delete this course" });
+    }
+    const files = await query("SELECT stored_name FROM files WHERE course_id = $1", [req.courseId]);
+    await query("DELETE FROM courses WHERE id = $1", [req.courseId]);
+    await Promise.all(
+      files.rows.map((f) => unlink(join(uploadDir, basename(f.stored_name))).catch(() => {}))
+    );
+    res.json({ deleted: true });
   } catch (err) {
     next(err);
   }

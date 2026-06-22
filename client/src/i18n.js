@@ -13,6 +13,13 @@ export const fmtDate = (d, lang) =>
       })
     : null;
 
+// Scores show as whole numbers when exact, otherwise to one decimal (tenths).
+export const fmtScore = (n) => {
+  if (n == null || n === "") return n;
+  const r = Math.round(Number(n) * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+};
+
 export const dict = {
   en: {
     // common
@@ -137,6 +144,50 @@ export const dict = {
     feedback_ph: "Feedback (optional)",
     save_grade: "Save grade",
 
+    // tests
+    questions_heading: "Questions",
+    add_question: "Add question",
+    question_label: "Question {n}",
+    question_prompt_ph: "Question",
+    option_ph: "Option {n}",
+    add_option: "+ Option",
+    mark_correct_hint: "Select the correct answer:",
+    no_questions_yet: "No questions yet. Add the first one below.",
+    take_test: "Take the test",
+    submit_test: "Submit test",
+    answer_all_hint: "Answer every question to submit.",
+    test_submitted_note: "Submitted — waiting for your grade.",
+    your_score: "Your score",
+    n_of_m_correct: "{correct} of {total} correct",
+    auto_score: "Auto-score",
+    attach_or_link: "Attach a file or paste a link",
+    type_choice: "Multiple choice",
+    type_text: "Free response",
+    short_answer_label: "Free-text answer (graded by you)",
+    text_question_hint: "Students type their answer; you grade it by hand.",
+    short_answer_ph: "Type your answer…",
+    need_two_options: "Add at least two options.",
+    test_not_ready: "This test isn't ready yet — check back soon.",
+    publish_test: "Publish test",
+    unpublish_test: "Unpublish",
+    test_published: "Published — visible to students",
+    test_submitted: "Test submitted",
+    submit_graded_test: "Submit graded test",
+    edit_test: "Edit test",
+    confirm_edit_test:
+      "Editing this test will delete all student submissions and grades for it. Continue?",
+    mark_right: "Mark correct",
+    mark_wrong: "Mark wrong",
+    mark_all_hint: "Mark every answer to submit the grade.",
+    question_score: "Question score",
+    final_score: "Final score",
+    edit: "Edit",
+    edit_assignment: "Edit assignment",
+    field_title: "Title",
+    field_instructions: "Instructions",
+    field_points: "Points",
+    field_due: "Due date",
+
     // meetings, attachments, preview
     new_meeting: "+ New meeting",
     meeting_title_ph: "Meeting title",
@@ -160,7 +211,24 @@ export const dict = {
     disconnect: "Disconnect",
     drive_needs_api_key: "Google Picker needs an API key — set GOOGLE_API_KEY on the server.",
     confirm_delete_file: "Delete “{name}”? This cannot be undone.",
-    confirm_delete_file: "Delete “{name}”? This cannot be undone.",
+    delete_course: "Delete course",
+    confirm_delete_course:
+      "Delete this course? This permanently removes all its assignments, tests, files and announcements. There is no going back.",
+    confirm_delete_course_name: "To confirm, type the course name “{name}”:",
+    delete_name_mismatch: "The name didn't match — the course was not deleted.",
+    delete_assignment: "Delete assignment",
+    confirm_delete_assignment:
+      "Delete this assignment? This removes it and all its submissions. This cannot be undone.",
+    course_options: "Course options",
+    edit_course: "Edit course",
+    confirm_cancel_sub:
+      "Cancel the subscription? Access continues until the end of the current billing period, then the platform is locked. There is no undo.",
+    confirm_cancel_ack: "I understand the subscription will be canceled.",
+    cancel_confirm_word: "CANCEL",
+    confirm_cancel_phrase: "To confirm, type CANCEL below:",
+    danger_zone: "Danger zone",
+    danger_zone_sub: "Irreversible actions. Proceed with care.",
+    course_deleted: "Course deleted.",
 
     // assistant
     assistant_title: "Desk Assistant",
@@ -327,6 +395,50 @@ export const dict = {
     feedback_ph: "Comentarios (opcional)",
     save_grade: "Guardar nota",
 
+    // exámenes
+    questions_heading: "Preguntas",
+    add_question: "Añadir pregunta",
+    question_label: "Pregunta {n}",
+    question_prompt_ph: "Pregunta",
+    option_ph: "Opción {n}",
+    add_option: "+ Opción",
+    mark_correct_hint: "Selecciona la respuesta correcta:",
+    no_questions_yet: "Aún no hay preguntas. Añade la primera abajo.",
+    take_test: "Realiza el examen",
+    submit_test: "Entregar examen",
+    answer_all_hint: "Responde todas las preguntas para entregar.",
+    test_submitted_note: "Entregado — esperando tu calificación.",
+    your_score: "Tu puntuación",
+    n_of_m_correct: "{correct} de {total} correctas",
+    auto_score: "Puntuación automática",
+    attach_or_link: "Adjunta un archivo o pega un enlace",
+    type_choice: "Opción múltiple",
+    type_text: "Respuesta libre",
+    short_answer_label: "Respuesta libre (la calificas tú)",
+    text_question_hint: "Los estudiantes escriben su respuesta; tú la calificas.",
+    short_answer_ph: "Escribe tu respuesta…",
+    need_two_options: "Añade al menos dos opciones.",
+    test_not_ready: "Este examen aún no está listo — vuelve pronto.",
+    publish_test: "Publicar examen",
+    unpublish_test: "Despublicar",
+    test_published: "Publicado — visible para los estudiantes",
+    test_submitted: "Examen entregado",
+    submit_graded_test: "Enviar examen calificado",
+    edit_test: "Editar examen",
+    confirm_edit_test:
+      "Editar este examen eliminará todas las entregas y calificaciones de los estudiantes. ¿Continuar?",
+    mark_right: "Marcar correcta",
+    mark_wrong: "Marcar incorrecta",
+    mark_all_hint: "Marca todas las respuestas para enviar la calificación.",
+    question_score: "Puntos de la pregunta",
+    final_score: "Puntuación final",
+    edit: "Editar",
+    edit_assignment: "Editar tarea",
+    field_title: "Título",
+    field_instructions: "Instrucciones",
+    field_points: "Puntos",
+    field_due: "Fecha de entrega",
+
     // reuniones, adjuntos, vista previa
     new_meeting: "+ Nueva reunión",
     meeting_title_ph: "Título de la reunión",
@@ -350,6 +462,24 @@ export const dict = {
     disconnect: "Desconectar",
     drive_needs_api_key: "Google Picker necesita una API key — define GOOGLE_API_KEY en el servidor.",
     confirm_delete_file: "¿Eliminar «{name}»? Esta acción no se puede deshacer.",
+    delete_course: "Eliminar curso",
+    confirm_delete_course:
+      "¿Eliminar este curso? Se borrarán de forma permanente todas sus tareas, exámenes, archivos y anuncios. No hay vuelta atrás.",
+    confirm_delete_course_name: "Para confirmar, escribe el nombre del curso «{name}»:",
+    delete_name_mismatch: "El nombre no coincide — el curso no se eliminó.",
+    delete_assignment: "Eliminar tarea",
+    confirm_delete_assignment:
+      "¿Eliminar esta tarea? Se eliminará junto con todas sus entregas. Esta acción no se puede deshacer.",
+    course_options: "Opciones del curso",
+    edit_course: "Editar curso",
+    confirm_cancel_sub:
+      "¿Cancelar la suscripción? El acceso continúa hasta el final del periodo de facturación actual y luego la plataforma se bloquea. No se puede deshacer.",
+    confirm_cancel_ack: "Entiendo que la suscripción se cancelará.",
+    cancel_confirm_word: "CANCELAR",
+    confirm_cancel_phrase: "Para confirmar, escribe CANCELAR abajo:",
+    danger_zone: "Zona de riesgo",
+    danger_zone_sub: "Acciones irreversibles. Procede con cuidado.",
+    course_deleted: "Curso eliminado.",
 
     assistant_title: "Asistente de Desk",
     assistant_hint:

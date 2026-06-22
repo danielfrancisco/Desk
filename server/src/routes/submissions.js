@@ -26,10 +26,40 @@ assignmentSubmissions.post("/", async (req, res, next) => {
     if (await isCourseTeacher(req.user.id, assignment.course_id)) {
       return res.status(400).json({ error: "Teachers cannot submit to their own assignments" });
     }
-    const { content, file_id, link_url } = req.body || {};
-    if (!content?.trim() && !file_id && !link_url?.trim()) {
-      return res.status(400).json({ error: "Provide content, a file, or a link" });
+    const { content, file_id, link_url, answers } = req.body || {};
+
+    // A test is submitted as a set of answers (one per question); everything else
+    // is text / a file / a link.
+    let answersJson = null;
+    if (assignment.type === "test") {
+      if (!assignment.published) {
+        return res.status(400).json({ error: "This test isn't available yet" });
+      }
+      const { rows: qs } = await query(
+        "SELECT id, type FROM questions WHERE assignment_id = $1",
+        [assignmentId]
+      );
+      if (qs.length === 0) return res.status(400).json({ error: "This test has no questions yet" });
+      const given = answers && typeof answers === "object" ? answers : {};
+      answersJson = {};
+      for (const q of qs) {
+        const a = given[q.id];
+        if (q.type === "text") {
+          if (typeof a !== "string" || !a.trim()) {
+            return res.status(400).json({ error: "Answer every question before submitting" });
+          }
+          answersJson[q.id] = a.trim();
+        } else {
+          if (!Number.isInteger(a)) {
+            return res.status(400).json({ error: "Answer every question before submitting" });
+          }
+          answersJson[q.id] = a;
+        }
+      }
+    } else if (!content?.trim() && !file_id && !link_url?.trim()) {
+      return res.status(400).json({ error: "Provide a file or a link" });
     }
+
     let normalizedLink = null;
     if (link_url?.trim()) {
       try {
@@ -41,16 +71,24 @@ assignmentSubmissions.post("/", async (req, res, next) => {
       }
     }
     const { rows } = await query(
-      `INSERT INTO submissions (assignment_id, student_id, content, file_id, link_url)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO submissions (assignment_id, student_id, content, file_id, link_url, answers)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
        ON CONFLICT (assignment_id, student_id)
        DO UPDATE SET content = EXCLUDED.content,
                      file_id = EXCLUDED.file_id,
                      link_url = EXCLUDED.link_url,
+                     answers = EXCLUDED.answers,
                      submitted_at = now()
        WHERE submissions.graded_at IS NULL
        RETURNING *`,
-      [assignmentId, req.user.id, content?.trim() || "", file_id || null, normalizedLink]
+      [
+        assignmentId,
+        req.user.id,
+        content?.trim() || "",
+        file_id || null,
+        normalizedLink,
+        answersJson ? JSON.stringify(answersJson) : null,
+      ]
     );
     if (rows.length === 0) {
       return res.status(409).json({ error: "Submission already graded; it can no longer be changed" });
@@ -97,14 +135,21 @@ router.patch("/:id/grade", requireTeacher, async (req, res, next) => {
     if (!submission || !(await isCourseTeacher(req.user.id, submission.course_id))) {
       return res.status(404).json({ error: "Submission not found" });
     }
-    const grade = Number(req.body?.grade);
+    // Store the final score to one decimal place (whole numbers stay whole).
+    const grade = Math.round(Number(req.body?.grade) * 10) / 10;
     if (!Number.isFinite(grade) || grade < 0 || grade > submission.points) {
       return res.status(400).json({ error: `grade must be between 0 and ${submission.points}` });
     }
+    // For a test: the teacher's per-question right/wrong marks (drive the ✓/✗ the
+    // student sees) and per-question points.
+    const marks =
+      req.body?.marks && typeof req.body.marks === "object" ? JSON.stringify(req.body.marks) : null;
+    const scores =
+      req.body?.scores && typeof req.body.scores === "object" ? JSON.stringify(req.body.scores) : null;
     const updated = await query(
-      `UPDATE submissions SET grade = $1, feedback = $2, graded_at = now()
-       WHERE id = $3 RETURNING *`,
-      [grade, req.body?.feedback?.trim() || null, id]
+      `UPDATE submissions SET grade = $1, feedback = $2, marks = $3::jsonb, scores = $4::jsonb, graded_at = now()
+       WHERE id = $5 RETURNING *`,
+      [grade, req.body?.feedback?.trim() || null, marks, scores, id]
     );
     res.json({ submission: updated.rows[0] });
   } catch (err) {

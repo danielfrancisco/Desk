@@ -70,6 +70,25 @@
   opacity: 0.5;
 }
 
+.headActions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+}
+.dangerBtn {
+  background: none;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  border-radius: var(--radius);
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.dangerBtn:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
 .error {
   color: var(--danger);
 }
@@ -173,4 +192,266 @@
   flex-wrap: wrap;
   align-items: center;
   margin: 0.5rem 0;
+}
+
+/* --- tests: question editor (teacher) --- */
+.editor,
+.testBlock {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  margin-top: 1rem;
+}
+
+.publishRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.publishRow h3 {
+  margin: 0;
+}
+.publishActions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.publishedBadge {
+  background: #e6f6ee;
+  color: var(--success);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+
+.qList {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.qItem {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+}
+.qItemHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.qForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  border-top: 1px dashed var(--border);
+  padding-top: 1rem;
+}
+.typeRow {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+/* The global stylesheet stretches every input to width:100%. Radios sit inline
+   next to their option text, so pin them back to their natural size — otherwise
+   the radio fills the row and squashes the option field to nothing. */
+.editor input[type="radio"],
+.testBlock input[type="radio"] {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+}
+.qForm input[type="text"],
+.qForm > input,
+.optInputRow > input:not([type="radio"]),
+.textAnswer {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.textAnswer {
+  width: 100%;
+  resize: vertical;
+}
+.textAnswerCard {
+  margin: 0.5rem 0;
+}
+.optInputRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.optInputRow > input[type="text"],
+.optInputRow > input:not([type="radio"]) {
+  flex: 1;
+}
+
+.secondaryBtn {
+  align-self: flex-start;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.secondaryBtn:hover {
+  border-color: var(--brand);
+}
+
+/* --- tests: taking & results (student) --- */
+.question {
+  margin-bottom: 1.1rem;
+}
+.qPrompt {
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+.optionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+.optLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  cursor: pointer;
+}
+.optCorrect {
+  border-color: #2e7d32;
+  background: #e7f6ea;
+  color: #1b5e20;
+}
+.optWrong {
+  border-color: #c62828;
+  background: #fdecea;
+  color: #b71c1c;
+}
+.mark {
+  font-weight: 800;
+}
+
+.scoreBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  background: #f0faf4;
+  border: 1px solid #bfe5cd;
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+.scoreBig {
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+/* Student "submitted" confirmation (before grading). */
+.submittedMsg {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  margin: 0;
+}
+.submittedCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--success);
+  color: #fff;
+  font-weight: 800;
+}
+
+/* Teacher's per-question ✓/✗ grading. */
+.editBar {
+  margin: 1rem 0 0.5rem;
+}
+.gradeQuestion {
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  margin-top: 0.6rem;
+}
+.gradeAnswerRow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.gradeAnswer {
+  flex: 1;
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.7rem;
+}
+.markBtns {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.markBtn {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-weight: 800;
+  line-height: 1;
+}
+.markRightOn {
+  background: #e7f6ea;
+  border-color: #2e7d32;
+  color: #1b5e20;
+}
+.markWrongOn {
+  background: #fdecea;
+  border-color: #c62828;
+  color: #b71c1c;
+}
+.feedbackInput {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+.gradeFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+.finalScoreRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.scoreInput {
+  width: 4.5rem;
+  text-align: center;
 }

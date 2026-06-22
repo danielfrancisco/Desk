@@ -1,33 +1,19 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
-import { useAuth } from "../auth.jsx";
 import { useSettings } from "../settings.jsx";
 import { LANGUAGES, fmtDate } from "../i18n.js";
 import styles from "./SettingsModal.module.css";
 
 // School branding lives on the admin home page (pages/Admin.jsx);
-// this modal only holds per-user settings.
+// this modal only holds per-user settings. Subscription status is shown here,
+// but cancelling lives in the admin dashboard's Danger zone (admin only).
 export default function SettingsModal({ onClose }) {
   const { settings, update, t, lang } = useSettings();
-  const { refresh } = useAuth();
   const [sub, setSub] = useState(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.get("/billing/status").then(setSub).catch(() => {});
   }, []);
-
-  const cancelSub = async () => {
-    setBusy(true);
-    try {
-      await api.post("/billing/cancel");
-      const fresh = await api.get("/billing/status");
-      setSub(fresh);
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className={styles.overlay} onClick={onClose}>
@@ -63,11 +49,6 @@ export default function SettingsModal({ onClose }) {
                     ? t("sub_until", { date: fmtDate(sub.ends_at, lang) })
                     : t("sub_active")}
               </span>
-              {sub.active && sub.status !== "canceled" && (
-                <button className={styles.cancelBtn} onClick={cancelSub} disabled={busy}>
-                  {t("sub_cancel")}
-                </button>
-              )}
             </div>
           </>
         )}

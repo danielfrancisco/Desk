@@ -2,7 +2,7 @@ import { Router } from "express";
 import Stripe from "stripe";
 import config, { stripeEnabled } from "../config.js";
 import { query } from "../db.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireAdmin } from "../middleware/auth.js";
 import { getSubscription, subscriptionActive } from "../middleware/subscription.js";
 
 const router = Router();
@@ -61,7 +61,8 @@ router.post("/checkout", requireAuth, async (req, res, next) => {
   }
 });
 
-router.post("/cancel", requireAuth, async (req, res, next) => {
+// Only an admin may cancel the subscription (teachers/students cannot).
+router.post("/cancel", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const sub = await getSubscription(req.user.id);
     if (!sub || !subscriptionActive(sub)) {

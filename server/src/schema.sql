@@ -115,6 +115,37 @@ CREATE TABLE IF NOT EXISTS assignment_files (
 -- A submission can now also be a link (e.g. a cloud doc) in addition to text/file.
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS link_url TEXT;
 
+-- A 'test' assignment has an ordered set of questions. A 'choice' question stores
+-- its options and the index of the correct one; a 'text' question is free-text
+-- the student fills in and the teacher grades by hand.
+CREATE TABLE IF NOT EXISTS questions (
+  id            SERIAL PRIMARY KEY,
+  assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
+  prompt        TEXT NOT NULL,
+  type          TEXT NOT NULL DEFAULT 'choice',
+  options       JSONB NOT NULL DEFAULT '[]',
+  correct_index INTEGER NOT NULL DEFAULT 0,
+  position      INTEGER NOT NULL DEFAULT 0,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE questions ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'choice';
+
+-- A test submission records the student's chosen option per question
+-- (a JSON object keyed by question id → chosen option index).
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS answers JSONB;
+
+-- The teacher's per-question right/wrong marks for a graded test
+-- (a JSON object keyed by question id → boolean correct).
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS marks JSONB;
+
+-- The teacher's per-question points for a graded test
+-- (a JSON object keyed by question id → number of points awarded).
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS scores JSONB;
+
+-- Tests are unpublished until the teacher publishes them (after adding questions).
+-- Default true so existing rows and non-test assignments stay visible.
+ALTER TABLE assignments ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT true;
+
 -- An announcement can carry a meeting invite (renders a Join button).
 ALTER TABLE announcements ADD COLUMN IF NOT EXISTS meeting_id INTEGER REFERENCES meetings(id) ON DELETE SET NULL;
 
@@ -123,6 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_assignments_course  ON assignments(course_id);
 CREATE INDEX IF NOT EXISTS idx_submissions_student ON submissions(student_id);
 CREATE INDEX IF NOT EXISTS idx_files_course        ON files(course_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_course ON announcements(course_id);
+CREATE INDEX IF NOT EXISTS idx_questions_assignment ON questions(assignment_id);
 -- Per-user connected cloud-storage accounts (Google Drive, …). One row per
 -- (user, provider). Tokens are managed/refreshed server-side.
 CREATE TABLE IF NOT EXISTS cloud_accounts (

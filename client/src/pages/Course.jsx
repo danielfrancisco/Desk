@@ -1,10 +1,12 @@
 import { useEffect, useState, useCallback } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate } from "../i18n.js";
 import { pickGoogleDriveFile, downloadDriveFile } from "../googlePicker.js";
 import { GoogleDriveLogo, OneDriveLogo, DropboxLogo } from "../components/CloudIcons.jsx";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import modalStyles from "../components/Modal.module.css";
 import styles from "./Course.module.css";
 
 const TABS = ["assignments", "files", "announcements", "people"];
@@ -405,12 +407,107 @@ function Announcements({ courseId, isTeacher }) {
   );
 }
 
+// Teacher-only ⚙ menu in the course header: edit or delete the course.
+function CourseMenu({ onEdit, onDelete }) {
+  const { t } = useSettings();
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [open]);
+
+  return (
+    <div className={styles.menuWrap} onClick={(e) => e.stopPropagation()}>
+      <button
+        className={styles.menuBtn}
+        onClick={() => setOpen((o) => !o)}
+        aria-label={t("course_options")}
+        title={t("course_options")}
+      >
+        ⚙
+      </button>
+      {open && (
+        <div className={styles.menu}>
+          <button className={styles.menuItem} onClick={() => { setOpen(false); onEdit(); }}>
+            {t("edit_course")}
+          </button>
+          <button
+            className={`${styles.menuItem} ${styles.menuDanger}`}
+            onClick={() => { setOpen(false); onDelete(); }}
+          >
+            {t("delete_course")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Edit a course's name and description.
+function EditCourseModal({ course, onClose, onSaved }) {
+  const { t } = useSettings();
+  const [name, setName] = useState(course.name);
+  const [description, setDescription] = useState(course.description || "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const d = await api.patch(`/courses/${course.id}`, { name, description });
+      onSaved(d.course);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={modalStyles.overlay} onClick={onClose}>
+      <div className={modalStyles.modal} onClick={(e) => e.stopPropagation()}>
+        <div className={modalStyles.head}>
+          <h2>{t("edit_course")}</h2>
+          <button className={modalStyles.close} onClick={onClose} aria-label={t("cancel")}>×</button>
+        </div>
+        <form className={modalStyles.form} onSubmit={save}>
+          <input
+            placeholder={t("course_name")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <input
+            placeholder={t("course_desc")}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {error && <p className={styles.error}>{error}</p>}
+          <div className={modalStyles.actions}>
+            <button type="button" className={modalStyles.secondary} onClick={onClose}>
+              {t("cancel")}
+            </button>
+            <button className={modalStyles.primary} disabled={busy}>{t("save")}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function Course() {
   const { courseId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { t } = useSettings();
   const [course, setCourse] = useState(null);
   const [error, setError] = useState("");
+  const [showEdit, setShowEdit] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const initialTab = searchParams.get("tab");
   const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : "assignments");
 
@@ -421,18 +518,52 @@ export default function Course() {
       .catch((e) => setError(e.message));
   }, [courseId]);
 
+  // The ConfirmDialog gates this behind a typed-name confirmation.
+  const deleteCourse = async () => {
+    await api.delete(`/courses/${courseId}`);
+    navigate("/");
+  };
+
   if (error) return <p className={styles.error}>{error}</p>;
   if (!course) return <p>{t("loading")}</p>;
 
   return (
     <div>
       <Link to="/" className={styles.back}>{t("all_courses")}</Link>
-      <h1>{course.name}</h1>
+      <div className={styles.courseHead}>
+        <h1>{course.name}</h1>
+        {course.is_teacher && (
+          <CourseMenu onEdit={() => setShowEdit(true)} onDelete={() => setShowDelete(true)} />
+        )}
+      </div>
       <p className={styles.courseDesc}>{course.description}</p>
       {course.is_teacher && (
         <p className={styles.code}>
           {t("join_code")} <strong>{course.code}</strong>
         </p>
+      )}
+
+      {showEdit && (
+        <EditCourseModal
+          course={course}
+          onClose={() => setShowEdit(false)}
+          onSaved={(c) => {
+            setCourse((prev) => ({ ...prev, name: c.name, description: c.description }));
+            setShowEdit(false);
+          }}
+        />
+      )}
+      {showDelete && (
+        <ConfirmDialog
+          title={t("delete_course")}
+          message={t("confirm_delete_course")}
+          confirmLabel={t("delete_course")}
+          danger
+          confirmPhrase={course.name}
+          phrasePrompt={t("confirm_delete_course_name", { name: course.name })}
+          onConfirm={deleteCourse}
+          onClose={() => setShowDelete(false)}
+        />
       )}
 
       <nav className={styles.tabs}>

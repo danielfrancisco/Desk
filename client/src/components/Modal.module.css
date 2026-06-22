@@ -1,0 +1,118 @@
+/* Shared styles for in-app modals (confirm dialogs, edit forms). */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 26, 51, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 1rem;
+}
+
+.modal {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(20, 26, 51, 0.25);
+  padding: 1.5rem;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.close {
+  border: none;
+  background: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-muted);
+  padding: 0.25rem;
+}
+
+.message {
+  color: var(--text);
+  margin: 0 0 1rem;
+  line-height: 1.45;
+}
+
+.promptLabel {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 0.35rem;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* A labelled field (label stacked above its input) inside a modal form. */
+.field {
+  display: block;
+}
+.field .promptLabel {
+  margin-bottom: 0.3rem;
+}
+
+.ackRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0.5rem;
+  cursor: pointer;
+}
+.ackRow input {
+  width: auto;
+  margin-top: 0.15rem;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.primary,
+.secondary,
+.danger {
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.primary {
+  background: var(--brand);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--brand-dark);
+}
+.secondary {
+  background: none;
+  border-color: var(--border);
+  color: var(--text);
+}
+.danger {
+  background: var(--danger);
+  color: #fff;
+}
+.danger:hover {
+  filter: brightness(0.92);
+}
+.primary:disabled,
+.danger:disabled {
+  opacity: 0.5;
+}

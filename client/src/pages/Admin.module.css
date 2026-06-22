@@ -85,3 +85,24 @@
   font-size: 0.85rem;
   margin: 0.5rem 0;
 }
+
+.dangerCard {
+  border-color: var(--danger);
+}
+.dangerTitle {
+  color: var(--danger);
+}
+.dangerBtn {
+  border: 1px solid var(--danger);
+  background: transparent;
+  border-radius: var(--radius);
+  padding: 0.35rem 0.8rem;
+  color: var(--danger);
+  font-weight: 600;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.dangerBtn:hover {
+  background: var(--danger);
+  color: #fff;
+}

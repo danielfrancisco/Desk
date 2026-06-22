@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useT } from "../settings.jsx";
+import ConfirmDialog from "./ConfirmDialog.jsx";
 import styles from "./Assistant.module.css";
 
 // Minimal renderer for the assistant's replies: paragraphs, **bold**,
@@ -85,6 +86,7 @@ export default function Assistant() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmCourse, setConfirmCourse] = useState(null); // { id, name } pending deletion
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -113,6 +115,16 @@ export default function Assistant() {
       setMessages([...next, { role: "assistant", content: d.reply }]);
       for (const fileId of downloadsFromActions(d.actions)) {
         downloadFile(fileId).catch(() => {});
+      }
+      // A delete_course tool call doesn't delete — it asks us to confirm in-app.
+      const del = (d.actions || []).find((a) => a.tool === "delete_course" && a.ok);
+      if (del?.input?.course_id != null) {
+        try {
+          const c = await api.get(`/courses/${del.input.course_id}`);
+          setConfirmCourse({ id: c.course.id, name: c.course.name });
+        } catch {
+          /* course may be gone or inaccessible — ignore */
+        }
       }
       const dest = navPathFromActions(d.actions);
       if (dest) navigate(dest);
@@ -165,6 +177,24 @@ export default function Assistant() {
       >
         {open ? "×" : "✦"}
       </button>
+
+      {confirmCourse && (
+        <ConfirmDialog
+          title={t("delete_course")}
+          message={t("confirm_delete_course")}
+          confirmLabel={t("delete_course")}
+          danger
+          confirmPhrase={confirmCourse.name}
+          phrasePrompt={t("confirm_delete_course_name", { name: confirmCourse.name })}
+          onConfirm={async () => {
+            await api.delete(`/courses/${confirmCourse.id}`);
+            setConfirmCourse(null);
+            setMessages((m) => [...m, { role: "assistant", content: t("course_deleted") }]);
+            navigate("/");
+          }}
+          onClose={() => setConfirmCourse(null)}
+        />
+      )}
     </>
   );
 }

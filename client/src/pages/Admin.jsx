@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { useSettings, FONT_STACKS, FONT_SIZES } from "../settings.jsx";
+import { fmtDate } from "../i18n.js";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import styles from "./Admin.module.css";
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -8,10 +11,24 @@ const DEFAULT_COLOR = "#3552d8";
 
 // The admin home page: school-wide appearance only (no courses or enrollment).
 export default function Admin() {
-  const { branding, refreshBranding, t } = useSettings();
+  const { branding, refreshBranding, t, lang } = useSettings();
+  const { refresh } = useAuth();
   const [color, setColor] = useState(branding.theme_color || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sub, setSub] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  useEffect(() => {
+    api.get("/billing/status").then(setSub).catch(() => {});
+  }, []);
+
+  const cancelSub = async () => {
+    await api.post("/billing/cancel");
+    setSub(await api.get("/billing/status"));
+    await refresh();
+    setConfirmCancel(false);
+  };
 
   const save = async (patch) => {
     setError("");
@@ -153,6 +170,40 @@ export default function Admin() {
           </label>
         </div>
       </section>
+
+      {sub && (
+        <section className={`${styles.card} ${styles.dangerCard}`}>
+          <h2 className={styles.dangerTitle}>{t("danger_zone")}</h2>
+          <p className={styles.hint}>{t("danger_zone_sub")}</p>
+          <div className={styles.row}>
+            <span>
+              {sub.status === "canceled" && sub.ends_at
+                ? t("sub_canceled_note", { date: fmtDate(sub.ends_at, lang) })
+                : sub.ends_at
+                  ? t("sub_until", { date: fmtDate(sub.ends_at, lang) })
+                  : t("sub_active")}
+            </span>
+            {sub.active && sub.status !== "canceled" && (
+              <button className={styles.dangerBtn} onClick={() => setConfirmCancel(true)}>
+                {t("sub_cancel")}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {confirmCancel && (
+        <ConfirmDialog
+          title={t("sub_cancel")}
+          message={t("confirm_cancel_sub")}
+          confirmLabel={t("sub_cancel")}
+          danger
+          confirmPhrase={t("cancel_confirm_word")}
+          phrasePrompt={t("confirm_cancel_phrase")}
+          onConfirm={cancelSub}
+          onClose={() => setConfirmCancel(false)}
+        />
+      )}
     </div>
   );
 }
