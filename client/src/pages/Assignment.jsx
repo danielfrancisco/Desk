@@ -570,11 +570,11 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
   );
 }
 
-// Grades one test submission: the teacher marks each answer ✓/✗, then submits.
-// Multiple-choice answers are pre-marked from the correct option; free-text
-// answers start unmarked. The grade is computed from the marks.
+// The body of the test grader (shown when a submission row is expanded): the
+// teacher marks each answer ✓/✗ — MC answers are pre-marked from the correct
+// option, free-text answers start unmarked — then submits the computed grade.
 function TestGrader({ assignment, questions, submission, onGraded }) {
-  const { t, lang } = useSettings();
+  const { t } = useSettings();
   const [marks, setMarks] = useState(() => (submission.marks ? { ...submission.marks } : {}));
   const [finalOverride, setFinalOverride] = useState(
     submission.graded_at != null && submission.grade != null ? String(submission.grade) : null
@@ -613,14 +613,7 @@ function TestGrader({ assignment, questions, submission, onGraded }) {
   };
 
   return (
-    <div className={styles.subCard}>
-      <div className={styles.subHead}>
-        <strong>{submission.student_name}</strong>
-        <span className={styles.meta}>{fmtDate(submission.submitted_at, lang)}</span>
-        {submission.graded_at && (
-          <span className={styles.gradedBadge}>{t("graded")}: {fmtScore(submission.grade)}</span>
-        )}
-      </div>
+    <div className={styles.graderBody}>
       {questions.map((q, i) => {
         const chosen = submission.answers?.[q.id];
         const answerText = q.type === "text" ? (chosen || "—") : (q.options[chosen] ?? "—");
@@ -683,6 +676,49 @@ function TestGrader({ assignment, questions, submission, onGraded }) {
   );
 }
 
+// A collapsed bar for one test submission — student name + graded status/score.
+// The full grader only opens when the teacher clicks it; graded ones reopen to
+// "grade again".
+function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
+  const { t, lang } = useSettings();
+  const [expanded, setExpanded] = useState(false);
+  const graded = submission.graded_at != null;
+
+  return (
+    <div className={styles.subCard}>
+      <button type="button" className={styles.subBar} onClick={() => setExpanded((v) => !v)}>
+        <span className={styles.subBarName}>
+          <strong>{submission.student_name}</strong>
+          <span className={styles.meta}>{fmtDate(submission.submitted_at, lang)}</span>
+        </span>
+        <span className={styles.subBarStatus}>
+          {graded ? (
+            <span className={styles.gradedBadge}>
+              {t("graded")}: {fmtScore(submission.grade)}/{assignment.points}
+            </span>
+          ) : (
+            <span className={styles.awaitingBadge}>{t("not_graded")}</span>
+          )}
+          <span className={styles.subAction}>
+            {expanded ? t("close") : graded ? t("grade_again") : t("grade_btn")}
+          </span>
+        </span>
+      </button>
+      {expanded && (
+        <TestGrader
+          assignment={assignment}
+          questions={questions}
+          submission={submission}
+          onGraded={() => {
+            onGraded();
+            setExpanded(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function GradingTable({ assignment, questions }) {
   const { t, lang } = useSettings();
   const isTest = assignment.type === "test";
@@ -723,7 +759,7 @@ function GradingTable({ assignment, questions }) {
       <h3>{t("submissions")} ({subs.length})</h3>
       {subs.map((s) =>
         isTest ? (
-          <TestGrader key={s.id} assignment={assignment} questions={questions} submission={s} onGraded={load} />
+          <TestSubmissionRow key={s.id} assignment={assignment} questions={questions} submission={s} onGraded={load} />
         ) : (
           <div key={s.id} className={styles.subCard}>
             <div className={styles.subHead}>

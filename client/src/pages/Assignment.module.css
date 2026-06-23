@@ -391,6 +391,49 @@
   font-weight: 800;
 }
 
+/* Collapsed test-submission bar (teacher grading). */
+.subBar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+}
+.subBarName {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.subBarStatus {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.awaitingBadge {
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+}
+.subAction {
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.graderBody {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
 /* Teacher's per-question ✓/✗ grading. */
 .editBar {
   margin: 1rem 0 0.5rem;

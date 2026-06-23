@@ -1,0 +1,68 @@
+.wrap {
+  position: relative;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.avatar:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.45rem);
+  width: 220px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 32px rgba(20, 26, 51, 0.2);
+  z-index: 50;
+  padding: 0.3rem;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.6rem 0.6rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.3rem;
+}
+.name {
+  font-weight: 700;
+}
+.role {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.item {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.55rem 0.6rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.item:hover {
+  background: var(--bg);
+}
+.logout {
+  color: var(--danger);
+}
