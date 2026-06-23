@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, isCourseTeacher } from "../middleware/courseAccess.js";
+import { notifyUsers, courseStudentIds } from "./notifications.js";
 
 // Nested under /api/courses/:courseId/announcements
 export const courseAnnouncements = Router({ mergeParams: true });
@@ -36,6 +37,12 @@ courseAnnouncements.post("/", async (req, res, next) => {
        VALUES ($1, $2, $3, $4) RETURNING *`,
       [req.courseId, req.user.id, title.trim(), body?.trim() || ""]
     );
+    await notifyUsers(await courseStudentIds(req.courseId), {
+      courseId: req.courseId,
+      type: "announcement",
+      title: `New announcement: ${rows[0].title}`,
+      link: `/courses/${req.courseId}?tab=announcements`,
+    });
     res.status(201).json({ announcement: rows[0] });
   } catch (err) {
     next(err);

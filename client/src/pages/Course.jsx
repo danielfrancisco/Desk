@@ -1,15 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
-import { api, downloadFile } from "../api.js";
+import { api, downloadFile, fileObjectUrl } from "../api.js";
 import { useSettings } from "../settings.jsx";
-import { fmtDate } from "../i18n.js";
-import { pickGoogleDriveFile, downloadDriveFile } from "../googlePicker.js";
-import { GoogleDriveLogo, OneDriveLogo, DropboxLogo } from "../components/CloudIcons.jsx";
+import { fmtDate, fmtScore } from "../i18n.js";
+import CloudImport from "../components/CloudImport.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import modalStyles from "../components/Modal.module.css";
 import styles from "./Course.module.css";
 
-const TABS = ["assignments", "files", "announcements", "people"];
+const TABS = ["assignments", "files", "content", "announcements", "people"];
 
 const fmtSize = (bytes) => {
   const b = Number(bytes);
@@ -17,108 +16,6 @@ const fmtSize = (bytes) => {
   if (b > 1024) return `${(b / 1024).toFixed(0)} KB`;
   return `${b} B`;
 };
-
-// Row of cloud-storage provider buttons. Clicking a connected Google Drive logo
-// opens Google's visual file Picker; the picked file is imported into this course.
-// OneDrive and Dropbox are shown but not wired up yet.
-function CloudBar({ courseId, onImported }) {
-  const { t } = useSettings();
-  const [drive, setDrive] = useState(null); // { enabled, connected, email }
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const refresh = useCallback(
-    () => api.get("/cloud/status").then((d) => setDrive(d.google)).catch(() => setDrive({ enabled: false })),
-    []
-  );
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  if (!drive || !drive.enabled) return null;
-
-  const connect = async () => {
-    setError("");
-    try {
-      // Come back to this course's Files tab after the OAuth round-trip.
-      const returnTo = encodeURIComponent(`${window.location.pathname}?tab=files`);
-      const { url } = await api.get(`/cloud/google/connect?return=${returnTo}`);
-      window.location.href = url;
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const openDrive = async () => {
-    setError("");
-    setBusy(true);
-    try {
-      const cfg = await api.get("/cloud/google/picker-token");
-      if (!cfg.api_key) {
-        setError(t("drive_needs_api_key"));
-        return;
-      }
-      const picked = await pickGoogleDriveFile({
-        accessToken: cfg.access_token,
-        apiKey: cfg.api_key,
-        appId: cfg.app_id,
-      });
-      if (!picked) return;
-      // Download in the browser with the Picker's token, then upload to Desk.
-      const file = await downloadDriveFile({ accessToken: cfg.access_token, ...picked });
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("description", "Imported from Google Drive");
-      await api.upload(`/courses/${courseId}/files`, fd);
-      onImported?.();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const disconnect = async () => {
-    setError("");
-    try {
-      await api.post("/cloud/google/disconnect");
-      await refresh();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  return (
-    <div className={styles.cloudBox}>
-      <span className={styles.cloudLabel}>{t("import_from_cloud")}</span>
-      <div className={styles.cloudBar}>
-        <button
-          type="button"
-          className={styles.cloudBtn}
-          data-connected={drive.connected || undefined}
-          disabled={busy}
-          onClick={drive.connected ? openDrive : connect}
-          title={drive.connected ? (drive.email || "Google Drive") : t("connect_drive")}
-        >
-          <GoogleDriveLogo />
-          {drive.connected && <span className={styles.cloudDot} aria-hidden="true" />}
-        </button>
-        <button type="button" className={styles.cloudBtn} disabled title={`OneDrive — ${t("coming_soon")}`}>
-          <OneDriveLogo />
-        </button>
-        <button type="button" className={styles.cloudBtn} disabled title={`Dropbox — ${t("coming_soon")}`}>
-          <DropboxLogo />
-        </button>
-        {drive.connected && (
-          <button type="button" className={styles.cloudDisconnect} onClick={disconnect}>
-            {t("disconnect")}
-          </button>
-        )}
-      </div>
-      {error && <p className={styles.error}>{error}</p>}
-    </div>
-  );
-}
 
 function Assignments({ courseId, isTeacher }) {
   const { t, lang } = useSettings();
@@ -188,9 +85,13 @@ function Assignments({ courseId, isTeacher }) {
             <span className={styles.itemMeta}>
               {fmtDate(a.due_at, lang) || t("no_due_date")} · {a.points} {t("pts")}
               {!isTeacher && a.submitted && (
-                <span className={styles.submitted}>
-                  {" "}· {a.grade != null ? `${t("grade")}: ${a.grade}` : t("submitted")}
-                </span>
+                a.grade != null ? (
+                  <span className={styles.submitted}>
+                    {" "}· {t("graded")}: {fmtScore(a.grade)}/{a.points}
+                  </span>
+                ) : (
+                  <span className={styles.awaiting}> · {t("submitted_awaiting")}</span>
+                )
               )}
             </span>
           </li>
@@ -200,14 +101,17 @@ function Assignments({ courseId, isTeacher }) {
   );
 }
 
-function Files({ courseId }) {
+function Files({ courseId, isTeacher }) {
   const { t } = useSettings();
   const [items, setItems] = useState(null);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [file, setFile] = useState(null);
   const [description, setDescription] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkTitle, setLinkTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmFile, setConfirmFile] = useState(null);
 
   const load = useCallback(
     (search = "") =>
@@ -246,34 +150,64 @@ function Files({ courseId }) {
     }
   };
 
-  const remove = async (id, name) => {
-    if (!window.confirm(t("confirm_delete_file", { name }))) return;
+  const addLink = async (e) => {
+    e.preventDefault();
+    if (!linkUrl.trim()) return;
+    setBusy(true);
     setError("");
     try {
-      await api.delete(`/files/${id}`);
+      await api.post(`/courses/${courseId}/files/link`, { url: linkUrl, title: linkTitle });
+      setLinkUrl("");
+      setLinkTitle("");
       load(q);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const doDelete = async () => {
+    await api.delete(`/files/${confirmFile.id}`);
+    setConfirmFile(null);
+    load(q);
   };
 
   return (
     <div>
-      <CloudBar courseId={courseId} onImported={() => load(q)} />
+      {/* Adding files (upload, link, cloud import) is teacher-only; students
+          browse, search and download. */}
+      {isTeacher && (
+        <div className={styles.addFiles}>
+          <CloudImport courseId={courseId} returnTo={`${window.location.pathname}?tab=files`} onImported={() => load(q)} />
+
+          <form className={styles.stackForm} onSubmit={uploadFile}>
+            <span className={styles.addLabel}>{t("upload_file_label")}</span>
+            <div className={styles.formRow}>
+              <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+              <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
+              <button className={styles.primaryBtn} disabled={!file || busy}>
+                {busy ? t("uploading") : t("upload")}
+              </button>
+            </div>
+          </form>
+
+          <form className={styles.stackForm} onSubmit={addLink}>
+            <span className={styles.addLabel}>{t("add_link")}</span>
+            <div className={styles.formRow}>
+              <input placeholder={t("link_url_ph")} value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
+              <input placeholder={t("link_title_ph")} value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
+              <button className={styles.primaryBtn} disabled={!linkUrl.trim() || busy}>
+                {t("add_link_btn")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <form className={styles.formRow} onSubmit={search}>
         <input placeholder={t("search_files")} value={q} onChange={(e) => setQ(e.target.value)} />
         <button className={styles.primaryBtn}>{t("search")}</button>
-      </form>
-
-      <form className={styles.stackForm} onSubmit={uploadFile}>
-        <div className={styles.formRow}>
-          <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-          <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
-          <button className={styles.primaryBtn} disabled={!file || busy}>
-            {busy ? t("uploading") : t("upload")}
-          </button>
-        </div>
       </form>
 
       {error && <p className={styles.error}>{error}</p>}
@@ -282,17 +216,23 @@ function Files({ courseId }) {
       <ul className={styles.list}>
         {items?.map((f) => (
           <li key={f.id} className={styles.listItem}>
-            <button className={styles.fileLink} onClick={() => downloadFile(f.id, f.original_name)}>
-              {f.original_name}
-            </button>
+            {f.link_url ? (
+              <a className={styles.fileLink} href={f.link_url} target="_blank" rel="noreferrer">
+                {f.original_name}
+              </a>
+            ) : (
+              <button className={styles.fileLink} onClick={() => downloadFile(f.id, f.original_name)}>
+                {f.original_name}
+              </button>
+            )}
             <span className={styles.itemMeta}>
               {f.description && `${f.description} · `}
-              {fmtSize(f.size_bytes)} · {t("by")} {f.uploader_name}
+              {f.link_url ? t("link_label") : fmtSize(f.size_bytes)} · {t("by")} {f.uploader_name}
             </span>
             {f.can_delete && (
               <button
                 className={styles.deleteBtn}
-                onClick={() => remove(f.id, f.original_name)}
+                onClick={() => setConfirmFile({ id: f.id, name: f.original_name })}
                 title={t("remove")}
               >
                 {t("remove")}
@@ -301,6 +241,176 @@ function Files({ courseId }) {
           </li>
         ))}
       </ul>
+      {confirmFile && (
+        <ConfirmDialog
+          title={t("remove")}
+          message={t("confirm_delete_file", { name: confirmFile.name })}
+          confirmLabel={t("remove")}
+          danger
+          onConfirm={doDelete}
+          onClose={() => setConfirmFile(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// One class-content item: an image shows as a thumbnail, anything else as a tile.
+function MaterialCard({ file, onDelete }) {
+  const { t } = useSettings();
+  const isImage = (file.mime_type || "").startsWith("image/");
+  const [url, setUrl] = useState(null);
+
+  useEffect(() => {
+    if (!isImage) return undefined;
+    let active = true;
+    let made = null;
+    fileObjectUrl(file.id)
+      .then((u) => {
+        if (active) {
+          made = u;
+          setUrl(u);
+        } else {
+          URL.revokeObjectURL(u);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [file.id, isImage]);
+
+  return (
+    <div className={styles.materialCard}>
+      {isImage ? (
+        <button
+          type="button"
+          className={styles.materialThumbBtn}
+          onClick={() => url && window.open(url, "_blank", "noopener,noreferrer")}
+        >
+          {url ? (
+            <img className={styles.materialThumb} src={url} alt={file.original_name} />
+          ) : (
+            <span className={styles.materialThumb} />
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.materialDoc}
+          onClick={() => downloadFile(file.id, file.original_name)}
+          title={file.original_name}
+        >
+          📊
+        </button>
+      )}
+      <div className={styles.materialInfo}>
+        <button className={styles.fileLink} onClick={() => downloadFile(file.id, file.original_name)}>
+          {file.original_name}
+        </button>
+        {file.description && <span className={styles.itemMeta}>{file.description}</span>}
+      </div>
+      {file.can_delete && (
+        <button className={styles.deleteBtn} onClick={() => onDelete(file.id, file.original_name)}>
+          {t("remove")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Class content: daily presentation slides and pictures (teacher uploads).
+function ClassContent({ courseId, isTeacher }) {
+  const { t } = useSettings();
+  const [items, setItems] = useState(null);
+  const [file, setFile] = useState(null);
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmFile, setConfirmFile] = useState(null);
+
+  const load = useCallback(
+    () => api.get(`/courses/${courseId}/files?kind=material`).then((d) => setItems(d.files)),
+    [courseId]
+  );
+  useEffect(() => {
+    load().catch((e) => setError(e.message));
+  }, [load]);
+
+  const upload = async (e) => {
+    e.preventDefault();
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("description", description);
+      fd.append("kind", "material");
+      await api.upload(`/courses/${courseId}/files`, fd);
+      setFile(null);
+      setDescription("");
+      e.target.reset?.();
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doDelete = async () => {
+    await api.delete(`/files/${confirmFile.id}`);
+    setConfirmFile(null);
+    load();
+  };
+
+  return (
+    <div>
+      <p className={styles.contentHint}>{t("content_hint")}</p>
+      {isTeacher && (
+        <CloudImport
+          courseId={courseId}
+          kind="material"
+          returnTo={`${window.location.pathname}?tab=content`}
+          onImported={() => load()}
+        />
+      )}
+      {isTeacher && (
+        <form className={styles.stackForm} onSubmit={upload}>
+          <span className={styles.addLabel}>{t("upload_material_label")}</span>
+          <div className={styles.formRow}>
+            <input
+              type="file"
+              accept="image/*,.pdf,.ppt,.pptx,.key,.odp"
+              onChange={(e) => setFile(e.target.files[0] || null)}
+            />
+            <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <button className={styles.primaryBtn} disabled={!file || busy}>
+              {busy ? t("uploading") : t("upload")}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <p className={styles.error}>{error}</p>}
+      {!items && <p>{t("loading")}</p>}
+      {items?.length === 0 && <p className={styles.empty}>{t("no_materials")}</p>}
+      <div className={styles.materialGrid}>
+        {items?.map((f) => (
+          <MaterialCard key={f.id} file={f} onDelete={(id, name) => setConfirmFile({ id, name })} />
+        ))}
+      </div>
+      {confirmFile && (
+        <ConfirmDialog
+          title={t("remove")}
+          message={t("confirm_delete_file", { name: confirmFile.name })}
+          confirmLabel={t("remove")}
+          danger
+          onConfirm={doDelete}
+          onClose={() => setConfirmFile(null)}
+        />
+      )}
     </div>
   );
 }
@@ -579,7 +689,8 @@ export default function Course() {
       </nav>
 
       {tab === "assignments" && <Assignments courseId={courseId} isTeacher={course.is_teacher} />}
-      {tab === "files" && <Files courseId={courseId} />}
+      {tab === "files" && <Files courseId={courseId} isTeacher={course.is_teacher} />}
+      {tab === "content" && <ClassContent courseId={courseId} isTeacher={course.is_teacher} />}
       {tab === "announcements" && <Announcements courseId={courseId} isTeacher={course.is_teacher} />}
       {tab === "people" && (
         <ul className={styles.list}>

@@ -8,6 +8,7 @@ import config from "../config.js";
 import { query } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
+import { notifyUsers, courseStudentIds } from "./notifications.js";
 
 const uploadDir = resolve(config.uploadDir);
 mkdirSync(uploadDir, { recursive: true });
@@ -37,15 +38,16 @@ courseFiles.use(requireAuth, requireCourseAccess);
 courseFiles.get("/", async (req, res, next) => {
   try {
     const q = (req.query.q || "").trim();
-    const params = [req.courseId];
-    let where = "f.course_id = $1";
+    const kind = req.query.kind === "material" ? "material" : "file";
+    const params = [req.courseId, kind];
+    let where = "f.course_id = $1 AND f.kind = $2";
     if (q) {
       params.push(`%${q}%`);
-      where += " AND (f.original_name ILIKE $2 OR f.description ILIKE $2)";
+      where += " AND (f.original_name ILIKE $3 OR f.description ILIKE $3)";
     }
     const { rows } = await query(
       `SELECT f.id, f.original_name, f.mime_type, f.size_bytes, f.description,
-              f.created_at, f.uploader_id, u.name AS uploader_name
+              f.created_at, f.uploader_id, f.link_url, u.name AS uploader_name
        FROM files f JOIN users u ON u.id = f.uploader_id
        WHERE ${where} ORDER BY f.created_at DESC`,
       params
@@ -63,9 +65,27 @@ courseFiles.get("/", async (req, res, next) => {
 courseFiles.post("/", upload.single("file"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: "file is required" });
+    const kind = req.body?.kind === "material" ? "material" : "file";
+    const teacher = await isCourseTeacher(req.user.id, req.courseId);
+    // Class-content materials are teacher-only and limited to slides and images.
+    if (kind === "material") {
+      if (!teacher) {
+        return res.status(403).json({ error: "Only the course teacher can add class content" });
+      }
+      const mt = req.file.mimetype || "";
+      const okMime =
+        mt.startsWith("image/") ||
+        mt === "application/pdf" ||
+        mt.includes("presentation") ||
+        mt === "application/vnd.ms-powerpoint";
+      const okExt = /\.(png|jpe?g|gif|webp|svg|bmp|pdf|ppt|pptx|key|odp)$/i.test(req.file.originalname || "");
+      if (!okMime && !okExt) {
+        return res.status(400).json({ error: "Only images and presentation slides can be uploaded here" });
+      }
+    }
     const { rows } = await query(
-      `INSERT INTO files (course_id, uploader_id, original_name, stored_name, mime_type, size_bytes, description)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO files (course_id, uploader_id, original_name, stored_name, mime_type, size_bytes, description, kind)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, original_name, mime_type, size_bytes, description, created_at`,
       [
         req.courseId,
@@ -75,8 +95,53 @@ courseFiles.post("/", upload.single("file"), async (req, res, next) => {
         req.file.mimetype,
         req.file.size,
         req.body?.description?.trim() || "",
+        kind,
       ]
     );
+    // A teacher adding a file/material notifies the students.
+    if (teacher) {
+      await notifyUsers(await courseStudentIds(req.courseId), {
+        courseId: req.courseId,
+        type: "file",
+        title:
+          kind === "material"
+            ? `New class content: ${rows[0].original_name}`
+            : `New file: ${rows[0].original_name}`,
+        link: `/courses/${req.courseId}?tab=${kind === "material" ? "content" : "files"}`,
+      });
+    }
+    res.status(201).json({ file: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Teacher adds a link as a course resource (no file blob).
+courseFiles.post("/link", async (req, res, next) => {
+  try {
+    if (!(await isCourseTeacher(req.user.id, req.courseId))) {
+      return res.status(403).json({ error: "Only the course teacher can add links" });
+    }
+    let url;
+    try {
+      url = new URL(String(req.body?.url || "").trim());
+      if (!/^https?:$/.test(url.protocol)) throw new Error();
+    } catch {
+      return res.status(400).json({ error: "Enter a valid http(s) link" });
+    }
+    const title = String(req.body?.title || "").trim() || url.hostname;
+    const { rows } = await query(
+      `INSERT INTO files (course_id, uploader_id, original_name, stored_name, mime_type, size_bytes, description, link_url)
+       VALUES ($1, $2, $3, '', 'text/uri-list', 0, $4, $5)
+       RETURNING id, original_name, mime_type, size_bytes, description, link_url, created_at`,
+      [req.courseId, req.user.id, title, req.body?.description?.trim() || "", url.toString()]
+    );
+    await notifyUsers(await courseStudentIds(req.courseId), {
+      courseId: req.courseId,
+      type: "file",
+      title: `New file: ${rows[0].original_name}`,
+      link: `/courses/${req.courseId}?tab=files`,
+    });
     res.status(201).json({ file: rows[0] });
   } catch (err) {
     next(err);
@@ -93,6 +158,7 @@ router.get("/:id/download", async (req, res, next) => {
     if (!file || !(await canAccessCourse(req.user.id, file.course_id))) {
       return res.status(404).json({ error: "File not found" });
     }
+    if (file.link_url) return res.redirect(file.link_url); // link resource, not a blob
     res.download(join(uploadDir, basename(file.stored_name)), file.original_name);
   } catch (err) {
     next(err);
@@ -112,7 +178,9 @@ router.delete("/:id", async (req, res, next) => {
     if (!allowed) return res.status(403).json({ error: "Not allowed to delete this file" });
 
     await query("DELETE FROM files WHERE id = $1", [file.id]);
-    await unlink(join(uploadDir, basename(file.stored_name))).catch(() => {}); // best-effort
+    if (file.stored_name) {
+      await unlink(join(uploadDir, basename(file.stored_name))).catch(() => {}); // best-effort
+    }
     res.json({ deleted: true });
   } catch (err) {
     next(err);
@@ -130,6 +198,7 @@ router.get("/:id/raw", async (req, res, next) => {
     if (!file || !(await canAccessCourse(req.user.id, file.course_id))) {
       return res.status(404).json({ error: "File not found" });
     }
+    if (file.link_url) return res.redirect(file.link_url); // link resource, not a blob
     res.type(file.mime_type || "application/octet-stream");
     res.setHeader("Content-Disposition", "inline");
     res.sendFile(join(uploadDir, basename(file.stored_name)));

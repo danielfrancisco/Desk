@@ -6,6 +6,7 @@ import {
   canAccessCourse,
   isCourseTeacher,
 } from "../middleware/courseAccess.js";
+import { notifyUsers, courseStudentIds } from "./notifications.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -123,6 +124,15 @@ courseAssignments.post("/", async (req, res, next) => {
     const assignment = rows[0];
     if (Array.isArray(file_ids) && file_ids.length) {
       await attachFilesToAssignment(assignment.id, req.courseId, file_ids);
+    }
+    // Tests notify on publish (they start hidden); everything else notifies now.
+    if (assignmentType !== "test") {
+      await notifyUsers(await courseStudentIds(req.courseId), {
+        courseId: req.courseId,
+        type: "assignment",
+        title: `New assignment: ${assignment.title}`,
+        link: `/assignments/${assignment.id}`,
+      });
     }
     res.status(201).json({ assignment: { ...assignment, files: await assignmentFiles(assignment.id) } });
   } catch (err) {
@@ -336,6 +346,14 @@ router.patch("/:id/publish", async (req, res, next) => {
       }
     }
     await query("UPDATE assignments SET published = $1 WHERE id = $2", [published, id]);
+    if (published) {
+      await notifyUsers(await courseStudentIds(assignment.course_id), {
+        courseId: assignment.course_id,
+        type: "assignment",
+        title: `New test: ${assignment.title}`,
+        link: `/assignments/${id}`,
+      });
+    }
     res.json({ published });
   } catch (err) {
     next(err);

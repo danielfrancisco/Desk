@@ -4,6 +4,7 @@ import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate, fmtScore } from "../i18n.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import CloudImport from "../components/CloudImport.jsx";
 import modalStyles from "../components/Modal.module.css";
 import styles from "./Assignment.module.css";
 
@@ -115,12 +116,15 @@ function AttachedFiles({ files, onDetach }) {
   );
 }
 
-// Teacher uploads a material file (Word/PPT/Excel/PDF…) and attaches it in one step.
+// Teacher adds material for an assignment: import from the cloud, or upload a
+// file — either way it's attached to the assignment.
 function TeacherAttach({ assignment, onChanged }) {
   const { t } = useSettings();
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const attachFileId = (fileId) => api.post(`/assignments/${assignment.id}/files`, { file_id: fileId });
 
   const attach = async (e) => {
     e.preventDefault();
@@ -132,7 +136,7 @@ function TeacherAttach({ assignment, onChanged }) {
       fd.append("file", file);
       fd.append("description", `${t("material_for")} ${assignment.title}`);
       const up = await api.upload(`/courses/${assignment.course_id}/files`, fd);
-      await api.post(`/assignments/${assignment.id}/files`, { file_id: up.file.id });
+      await attachFileId(up.file.id);
       setFile(null);
       e.target.reset?.();
       onChanged();
@@ -143,14 +147,31 @@ function TeacherAttach({ assignment, onChanged }) {
     }
   };
 
+  const importFromCloud = async (cloudFile) => {
+    setError("");
+    try {
+      await attachFileId(cloudFile.id);
+      onChanged();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   return (
-    <form className={styles.formRow} onSubmit={attach}>
-      <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-      <button className={styles.primaryBtn} disabled={!file || busy}>
-        {busy ? t("uploading") : t("attach_file")}
-      </button>
-      {error && <p className={styles.error}>{error}</p>}
-    </form>
+    <div>
+      <CloudImport
+        courseId={assignment.course_id}
+        description={`${t("material_for")} ${assignment.title}`}
+        onImported={importFromCloud}
+      />
+      <form className={styles.formRow} onSubmit={attach}>
+        <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+        <button className={styles.primaryBtn} disabled={!file || busy}>
+          {busy ? t("uploading") : t("attach_file")}
+        </button>
+        {error && <p className={styles.error}>{error}</p>}
+      </form>
+    </div>
   );
 }
 
@@ -462,11 +483,12 @@ function TestTaker({ assignment, questions, submission, onSubmitted }) {
   );
 }
 
-// Student turns in a file and/or a link (no free-text box).
+// Student turns in a file (uploaded or imported from the cloud) and/or a link.
 function FileSubmit({ assignment, submission, onSubmitted }) {
   const { t, lang } = useSettings();
   const [linkUrl, setLinkUrl] = useState(submission?.link_url || "");
   const [file, setFile] = useState(null);
+  const [cloudFile, setCloudFile] = useState(null); // { id, original_name } imported from cloud
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const graded = submission?.graded_at != null;
@@ -476,7 +498,7 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
     setBusy(true);
     setError("");
     try {
-      let fileId = submission?.file_id || null;
+      let fileId = cloudFile?.id || submission?.file_id || null;
       if (file) {
         const fd = new FormData();
         fd.append("file", file);
@@ -513,7 +535,7 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
     );
   }
 
-  const canSubmit = Boolean(file || submission?.file_id || linkUrl.trim());
+  const canSubmit = Boolean(file || cloudFile || submission?.file_id || linkUrl.trim());
 
   return (
     <form className={styles.submitForm} onSubmit={submit}>
@@ -521,9 +543,19 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
       {submission && (
         <p className={styles.meta}>{t("submitted_note", { date: fmtDate(submission.submitted_at, lang) })}</p>
       )}
-      <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-      {submission?.file_id && !file && (
-        <p className={styles.meta}>{t("current_file")}: {submission.file_name}</p>
+      <CloudImport
+        courseId={assignment.course_id}
+        description={`${t("submission_for")} ${assignment.title}`}
+        onImported={(f) => { setCloudFile(f); setFile(null); }}
+      />
+      <label className={styles.meta}>{t("upload_file_label")}</label>
+      <input type="file" onChange={(e) => { setFile(e.target.files[0] || null); setCloudFile(null); }} />
+      {cloudFile ? (
+        <p className={styles.meta}>{t("current_file")}: {cloudFile.original_name}</p>
+      ) : (
+        submission?.file_id && !file && (
+          <p className={styles.meta}>{t("current_file")}: {submission.file_name}</p>
+        )
       )}
       <input
         placeholder={t("submission_link_ph")}

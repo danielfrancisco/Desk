@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query } from "../db.js";
 import { requireAuth, requireTeacher } from "../middleware/auth.js";
 import { canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
+import { notifyUsers, courseTeacherId } from "./notifications.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -92,6 +93,15 @@ assignmentSubmissions.post("/", async (req, res, next) => {
     );
     if (rows.length === 0) {
       return res.status(409).json({ error: "Submission already graded; it can no longer be changed" });
+    }
+    const teacherId = await courseTeacherId(assignment.course_id);
+    if (teacherId) {
+      await notifyUsers([teacherId], {
+        courseId: assignment.course_id,
+        type: "submission",
+        title: `${req.user.name} submitted ${assignment.title}`,
+        link: `/assignments/${assignmentId}`,
+      });
     }
     res.status(201).json({ submission: rows[0] });
   } catch (err) {

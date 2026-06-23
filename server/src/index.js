@@ -12,6 +12,7 @@ import fileRoutes, { courseFiles } from "./routes/files.js";
 import { courseAnnouncements } from "./routes/announcements.js";
 import meetingRoutes, { courseMeetings } from "./routes/meetings.js";
 import cloudRoutes from "./routes/cloud.js";
+import notificationRoutes from "./routes/notifications.js";
 import billingRoutes, { stripeWebhook } from "./routes/billing.js";
 import brandingRoutes from "./routes/branding.js";
 import aiRoutes from "./ai/index.js";
@@ -51,6 +52,7 @@ app.use("/api/ai/chat", paywalled); // /api/ai/status stays open for the client
 app.use("/api/ai", aiRoutes);
 // Cloud connectors guard per-route (the OAuth callback must stay public).
 app.use("/api/cloud", cloudRoutes);
+app.use("/api/notifications", paywalled, notificationRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 

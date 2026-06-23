@@ -38,6 +38,16 @@ export const api = {
   upload: (path, formData) => request(path, { method: "POST", formData }),
 };
 
+// Fetches a protected file's bytes (with the auth header) as an object URL, for
+// inline display like image thumbnails. The caller should URL.revokeObjectURL it.
+export async function fileObjectUrl(fileId) {
+  const res = await fetch(`/api/files/${fileId}/raw`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!res.ok) throw new Error("Failed to load file");
+  return URL.createObjectURL(await res.blob());
+}
+
 // Downloads a protected file by fetching it with the auth header.
 export async function downloadFile(fileId, fallbackName = "file") {
   const res = await fetch(`/api/files/${fileId}/download`, {

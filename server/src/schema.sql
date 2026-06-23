@@ -115,6 +115,14 @@ CREATE TABLE IF NOT EXISTS assignment_files (
 -- A submission can now also be a link (e.g. a cloud doc) in addition to text/file.
 ALTER TABLE submissions ADD COLUMN IF NOT EXISTS link_url TEXT;
 
+-- A course "file" can instead be a link (an external/cloud resource). Such rows
+-- have link_url set and an empty stored_name.
+ALTER TABLE files ADD COLUMN IF NOT EXISTS link_url TEXT;
+
+-- Files are either general resources ('file', shown in the Files tab) or daily
+-- class materials ('material', shown in the Class content tab — slides & images).
+ALTER TABLE files ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'file';
+
 -- A 'test' assignment has an ordered set of questions. A 'choice' question stores
 -- its options and the index of the correct one; a 'text' question is free-text
 -- the student fills in and the teacher grades by hand.
@@ -170,6 +178,20 @@ CREATE TABLE IF NOT EXISTS cloud_accounts (
   UNIQUE (user_id, provider)
 );
 
+-- In-app notifications: new assignments/files/announcements for students, new
+-- submissions for teachers. One row per recipient; read_at NULL = unread.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  course_id  INTEGER REFERENCES courses(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  link       TEXT,
+  read_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS idx_meetings_course      ON meetings(course_id);
 CREATE INDEX IF NOT EXISTS idx_assignment_files_assignment ON assignment_files(assignment_id);
 CREATE INDEX IF NOT EXISTS idx_cloud_accounts_user  ON cloud_accounts(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user   ON notifications(user_id, created_at DESC);

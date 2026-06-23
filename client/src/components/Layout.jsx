@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import { useSettings } from "../settings.jsx";
 import Assistant from "./Assistant.jsx";
 import SettingsModal from "./SettingsModal.jsx";
+import NotificationsBell from "./NotificationsBell.jsx";
 import Brand from "./Brand.jsx";
 import styles from "./Layout.module.css";
 
@@ -22,6 +23,7 @@ export default function Layout() {
           <span className={styles.userName}>
             {user.name} <span className={styles.role}>({t(user.role)})</span>
           </span>
+          <NotificationsBell />
           <button
             className={styles.iconBtn}
             onClick={() => setShowSettings(true)}
