@@ -4,6 +4,7 @@ import cors from "cors";
 import config, { aiEnabled, googleDriveEnabled } from "./config.js";
 import { migrate, waitForDb } from "./db.js";
 import { seedIfEmpty } from "./seed.js";
+import { backfillSearchIndex } from "./search.js";
 import authRoutes from "./routes/auth.js";
 import courseRoutes from "./routes/courses.js";
 import assignmentRoutes, { courseAssignments } from "./routes/assignments.js";
@@ -74,6 +75,8 @@ async function main() {
     console.log(`AI features: ${aiEnabled() ? `enabled (${config.ai.model})` : "disabled (no ANTHROPIC_API_KEY)"}`);
     console.log(`Google Drive: ${googleDriveEnabled() ? "enabled" : "disabled (no GOOGLE_CLIENT_ID/SECRET)"}`);
   });
+  // Index anything not yet indexed (one-time, idempotent) without blocking boot.
+  backfillSearchIndex();
 }
 
 main().catch((err) => {

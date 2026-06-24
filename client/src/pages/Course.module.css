@@ -81,7 +81,6 @@
   color: var(--text-muted);
 }
 .menuBtn:hover {
-  border-color: var(--brand);
   color: var(--text);
 }
 .menu {

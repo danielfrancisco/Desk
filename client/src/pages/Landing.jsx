@@ -5,7 +5,7 @@ import { LANGUAGES } from "../i18n.js";
 import Brand from "../components/Brand.jsx";
 import styles from "./Landing.module.css";
 
-const PRICE = "$20";
+const PRICE = "$8";
 
 export default function Landing() {
   const { user } = useAuth();

@@ -3,6 +3,7 @@ import { query } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, isCourseTeacher } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
+import { reindexAnnouncement } from "../search.js";
 
 // Nested under /api/courses/:courseId/announcements
 export const courseAnnouncements = Router({ mergeParams: true });
@@ -37,6 +38,7 @@ courseAnnouncements.post("/", async (req, res, next) => {
        VALUES ($1, $2, $3, $4) RETURNING *`,
       [req.courseId, req.user.id, title.trim(), body?.trim() || ""]
     );
+    await reindexAnnouncement(rows[0].id);
     await notifyUsers(await courseStudentIds(req.courseId), {
       courseId: req.courseId,
       type: "announcement",

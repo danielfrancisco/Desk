@@ -32,6 +32,23 @@ export const toolDefinitions = [
     },
   },
   {
+    name: "search_content",
+    description:
+      "Search the full text INSIDE the course materials — assignment instructions, test questions, announcements, and the extracted contents of uploaded files and slides — not just their titles. Use this to answer questions about what the materials actually say (e.g. 'what's on the biology test', 'summarize the slides about photosynthesis', 'which handout mentions the lab safety rules'). Returns ranked matches, each with a short snippet, the source type/id, and a link. Prefer this over search_files when the user asks about content rather than just locating a file by name. Scoped to the user's own courses.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What to look for — keywords or a short phrase." },
+        course_id: {
+          type: "integer",
+          description: "Restrict to one course. Omit to search every course the user belongs to.",
+        },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "list_assignments",
     description:
       "List assignments (homework, tests, activities) visible to the user, including due dates and — for students — whether they already submitted. Call this for questions about homework, deadlines, or upcoming work.",
@@ -252,6 +269,45 @@ const handlers = {
       params
     );
     return rows;
+  },
+
+  async search_content(user, { query: q, course_id }) {
+    if (!q || !q.trim()) return [];
+    if (course_id) await assertCourseAccess(user, course_id);
+    const params = [user.id, q];
+    let courseFilter = "";
+    if (course_id) {
+      params.push(course_id);
+      courseFilter = "AND sd.course_id = $3";
+    }
+    const { rows } = await query(
+      `SELECT sd.source_type, sd.source_id, sd.course_id, sd.title,
+              ts_headline('simple', sd.body, plainto_tsquery('simple', $2),
+                          'MaxFragments=1, MaxWords=30, MinWords=10, ShortWord=2') AS snippet
+       FROM search_documents sd
+       JOIN courses c ON c.id = sd.course_id
+       LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = $1
+       WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
+         AND sd.tsv @@ plainto_tsquery('simple', $2)
+         ${courseFilter}
+       ORDER BY ts_rank(sd.tsv, plainto_tsquery('simple', $2)) DESC
+       LIMIT 8`,
+      params
+    );
+    const linkFor = (type, id, courseId) =>
+      type === "assignment"
+        ? `/assignments/${id}`
+        : type === "file"
+          ? `/files/${id}`
+          : `/courses/${courseId}?tab=announcements`;
+    return rows.map((r) => ({
+      type: r.source_type,
+      id: r.source_id,
+      title: r.title,
+      // ts_headline highlights matches with <b>…</b> by default — strip the tags.
+      snippet: (r.snippet || "").replace(/<\/?b>/g, "").replace(/\s+/g, " ").trim(),
+      link: linkFor(r.source_type, r.source_id, r.course_id),
+    }));
   },
 
   async list_assignments(user, { course_id, upcoming_only } = {}) {

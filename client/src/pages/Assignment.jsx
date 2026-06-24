@@ -686,7 +686,7 @@ function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
 
   return (
     <div className={styles.subCard}>
-      <button type="button" className={styles.subBar} onClick={() => setExpanded((v) => !v)}>
+      <div className={styles.subBar}>
         <span className={styles.subBarName}>
           <strong>{submission.student_name}</strong>
           <span className={styles.meta}>{fmtDate(submission.submitted_at, lang)}</span>
@@ -699,11 +699,15 @@ function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
           ) : (
             <span className={styles.awaitingBadge}>{t("not_graded")}</span>
           )}
-          <span className={styles.subAction}>
+          <button
+            type="button"
+            className={styles.subActionBtn}
+            onClick={() => setExpanded((v) => !v)}
+          >
             {expanded ? t("close") : graded ? t("grade_again") : t("grade_btn")}
-          </span>
+          </button>
         </span>
-      </button>
+      </div>
       {expanded && (
         <TestGrader
           assignment={assignment}
@@ -851,10 +855,13 @@ export default function Assignment() {
         <span className={`${styles.badge} ${styles[assignment.type]}`}>{t(assignment.type)}</span>
         {assignment.is_teacher && (
           <span className={styles.headActions}>
-            <button className={styles.secondaryBtn} onClick={() => setShowEdit(true)}>
-              {t("edit")}
+            <button className={styles.headBtn} onClick={() => setShowEdit(true)}>
+              {t("edit_description")}
             </button>
-            <button className={styles.dangerBtn} onClick={() => setConfirmDelete(true)}>
+            <button
+              className={`${styles.headBtn} ${styles.headBtnDanger}`}
+              onClick={() => setConfirmDelete(true)}
+            >
               {t("delete_assignment")}
             </button>
           </span>
@@ -863,6 +870,15 @@ export default function Assignment() {
       <p className={styles.meta}>
         {t("due")} {fmtDate(assignment.due_at, lang) || t("no_due_date")} · {assignment.points} {t("points")}
       </p>
+      {/* Reopen-for-editing sits right on top of the test description (it warns
+          it discards submissions). Only shown for a published test's teacher. */}
+      {assignment.is_teacher && isTest && assignment.published && (
+        <div className={styles.editBar}>
+          <button className={styles.headBtn} onClick={() => setConfirmReopen(true)}>
+            {t("edit_test")}
+          </button>
+        </div>
+      )}
       {assignment.instructions && (
         <p className={styles.instructions}>{assignment.instructions}</p>
       )}
@@ -871,17 +887,11 @@ export default function Assignment() {
 
       {assignment.is_teacher ? (
         isTest ? (
-          // Published test: show only the submissions to grade (not the editor),
-          // with an Edit button that warns it will discard submissions.
+          // Published test: show only the submissions to grade (not the editor).
+          // The "Edit test" action (which warns it discards submissions) sits up
+          // above, right on top of the description.
           assignment.published ? (
-            <>
-              <div className={styles.editBar}>
-                <button className={styles.secondaryBtn} onClick={() => setConfirmReopen(true)}>
-                  {t("edit_test")}
-                </button>
-              </div>
-              <GradingTable assignment={assignment} questions={questions} />
-            </>
+            <GradingTable assignment={assignment} questions={questions} />
           ) : (
             <QuestionEditor assignment={assignment} questions={questions} onChanged={load} />
           )

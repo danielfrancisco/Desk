@@ -7,6 +7,7 @@ import {
   isCourseTeacher,
 } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
+import { reindexAssignment, removeDocument } from "../search.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -125,6 +126,7 @@ courseAssignments.post("/", async (req, res, next) => {
     if (Array.isArray(file_ids) && file_ids.length) {
       await attachFilesToAssignment(assignment.id, req.courseId, file_ids);
     }
+    await reindexAssignment(assignment.id);
     // Tests notify on publish (they start hidden); everything else notifies now.
     if (assignmentType !== "test") {
       await notifyUsers(await courseStudentIds(req.courseId), {
@@ -188,6 +190,7 @@ router.delete("/:id", async (req, res, next) => {
       return res.status(404).json({ error: "Assignment not found" });
     }
     await query("DELETE FROM assignments WHERE id = $1", [id]);
+    await removeDocument("assignment", id);
     res.json({ deleted: true });
   } catch (err) {
     next(err);
@@ -218,6 +221,7 @@ router.patch("/:id", async (req, res, next) => {
         id,
       ]
     );
+    await reindexAssignment(id);
     res.json({ assignment: updated.rows[0] });
   } catch (err) {
     next(err);
@@ -304,6 +308,7 @@ router.post("/:id/questions", async (req, res, next) => {
        VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
       [id, prompt, type, JSON.stringify(options), correctIndex, posRows[0].pos]
     );
+    await reindexAssignment(id);
     res.status(201).json({ questions: await assignmentQuestions(id, true) });
   } catch (err) {
     next(err);
@@ -323,6 +328,7 @@ router.delete("/:id/questions/:qid", async (req, res, next) => {
       Number(req.params.qid),
       id,
     ]);
+    await reindexAssignment(id);
     res.json({ questions: await assignmentQuestions(id, true) });
   } catch (err) {
     next(err);

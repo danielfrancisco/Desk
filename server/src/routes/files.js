@@ -9,6 +9,7 @@ import { query } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
+import { reindexFile, removeDocument } from "../search.js";
 
 const uploadDir = resolve(config.uploadDir);
 mkdirSync(uploadDir, { recursive: true });
@@ -110,6 +111,8 @@ courseFiles.post("/", upload.single("file"), async (req, res, next) => {
         link: `/courses/${req.courseId}?tab=${kind === "material" ? "content" : "files"}`,
       });
     }
+    // Extract + index the contents in the background (don't block the upload).
+    reindexFile(rows[0].id).catch(() => {});
     res.status(201).json({ file: rows[0] });
   } catch (err) {
     next(err);
@@ -136,6 +139,7 @@ courseFiles.post("/link", async (req, res, next) => {
        RETURNING id, original_name, mime_type, size_bytes, description, link_url, created_at`,
       [req.courseId, req.user.id, title, req.body?.description?.trim() || "", url.toString()]
     );
+    await reindexFile(rows[0].id);
     await notifyUsers(await courseStudentIds(req.courseId), {
       courseId: req.courseId,
       type: "file",
@@ -178,6 +182,7 @@ router.delete("/:id", async (req, res, next) => {
     if (!allowed) return res.status(403).json({ error: "Not allowed to delete this file" });
 
     await query("DELETE FROM files WHERE id = $1", [file.id]);
+    await removeDocument("file", file.id);
     if (file.stored_name) {
       await unlink(join(uploadDir, basename(file.stored_name))).catch(() => {}); // best-effort
     }

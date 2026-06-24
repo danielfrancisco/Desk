@@ -199,6 +199,7 @@ export const dict = {
     question_score: "Question score",
     final_score: "Final score",
     edit: "Edit",
+    edit_description: "Edit description",
     edit_assignment: "Edit assignment",
     field_title: "Title",
     field_instructions: "Instructions",
@@ -250,8 +251,8 @@ export const dict = {
     // assistant
     assistant_title: "Desk Assistant",
     assistant_hint:
-      "Ask me anything — “find the syllabus file”, “what's due this week?”, or (teachers) “create a homework for Friday”.",
-    assistant_ph: "Ask the assistant…",
+      "Ask me anything!",
+    assistant_ph: "Talk to the assistant…",
     send: "Send",
     thinking: "Thinking…",
 
@@ -278,7 +279,7 @@ export const dict = {
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
     pricing_title: "Simple pricing",
-    per_month: "/month",
+    per_month: "/per student",
     plan_feat1: "Unlimited courses and students",
     plan_feat2: "Assignments, tests, grading and files",
     plan_feat3: "AI assistant included",
@@ -467,6 +468,7 @@ export const dict = {
     question_score: "Puntos de la pregunta",
     final_score: "Puntuación final",
     edit: "Editar",
+    edit_description: "Editar descripción",
     edit_assignment: "Editar tarea",
     field_title: "Título",
     field_instructions: "Instrucciones",
@@ -517,8 +519,8 @@ export const dict = {
 
     assistant_title: "Asistente de Desk",
     assistant_hint:
-      "Pregúntame lo que sea — «encuentra el archivo del temario», «¿qué hay que entregar esta semana?» o (profesores) «crea una tarea para el viernes».",
-    assistant_ph: "Pregunta al asistente…",
+      "Pideme lo que necesites!",
+    assistant_ph: "Conversa con asistente…",
     send: "Enviar",
     thinking: "Pensando…",
 
@@ -543,13 +545,13 @@ export const dict = {
     feat3_body:
       "Sin manuales ni menús que memorizar. Habla con tu asistente y concentrate en enseñar y aprender.",
     pricing_title: "Precio simple",
-    per_month: "/mes",
+    per_month: "/por estudiante",
     plan_feat1: "Cursos y estudiantes ilimitados",
     plan_feat2: "Trabajos, exámenes, calificaciones y archivos",
     plan_feat3: "Asistente de IA incluido",
     plan_feat4: "Cancela cuando quieras",
     go_dashboard: "Ir a tu panel →",
-
+     
     paywall_title: "Suscríbete a Desk",
     paywall_sub: "Un solo plan, todo incluido. {price}/mes, cancela cuando quieras.",
     subscribe: "Suscribirse — {price}/mes",

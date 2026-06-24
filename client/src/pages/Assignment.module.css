@@ -23,6 +23,11 @@
   white-space: pre-wrap;
 }
 
+/* "Edit test" bar that sits directly on top of the test description. */
+.editBar {
+  margin: 0.25rem 0 0.6rem;
+}
+
 .badge {
   font-size: 0.7rem;
   font-weight: 700;
@@ -74,19 +79,26 @@
   margin-left: auto;
   display: flex;
   gap: 0.5rem;
+  flex-wrap: wrap;
 }
-.dangerBtn {
+
+/* Header actions (Edit / Edit test / Delete) read as one quiet, neutral set that
+   sits calmly beside the title. Hover is just a 1px lift — no fill, border or
+   text-colour flip. Delete keeps a steady danger tint so it stays recognisable. */
+.headBtn {
   background: none;
-  border: 1px solid var(--danger);
-  color: var(--danger);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
   border-radius: var(--radius);
-  padding: 0.3rem 0.7rem;
-  font-size: 0.8rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
 }
-.dangerBtn:hover {
-  background: var(--danger);
-  color: #fff;
+.headBtn:hover {
+  transform: translateY(-1px);
+}
+.headBtnDanger {
+  color: var(--text-muted);
 }
 
 .error {
@@ -422,11 +434,18 @@
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
 }
-.subAction {
-  color: var(--brand);
+.subActionBtn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  font-size: 0.85rem;
   white-space: nowrap;
+}
+.subActionBtn:hover {
+  transform: translateY(-1px);
 }
 .graderBody {
   margin-top: 0.85rem;
@@ -435,9 +454,6 @@
 }
 
 /* Teacher's per-question ✓/✗ grading. */
-.editBar {
-  margin: 1rem 0 0.5rem;
-}
 .gradeQuestion {
   border-top: 1px solid var(--border);
   padding-top: 0.6rem;

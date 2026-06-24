@@ -88,6 +88,8 @@ export default function Assistant() {
   const [busy, setBusy] = useState(false);
   const [confirmCourse, setConfirmCourse] = useState(null); // { id, name } pending deletion
   const scrollRef = useRef(null);
+  const panelRef = useRef(null);
+  const fabRef = useRef(null);
 
   useEffect(() => {
     api
@@ -99,6 +101,22 @@ export default function Assistant() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages, open]);
+
+  // Close on a click outside the panel — like the profile and notifications
+  // popups. Clicks on the launcher (it toggles itself) and on a confirm dialog
+  // the assistant raised are ignored. The conversation is kept, so reopening
+  // resumes it.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocClick = (e) => {
+      if (confirmCourse) return;
+      if (panelRef.current?.contains(e.target)) return;
+      if (fabRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open, confirmCourse]);
 
   if (!enabled) return null;
 
@@ -141,7 +159,7 @@ export default function Assistant() {
   return (
     <>
       {open && (
-        <div className={styles.panel}>
+        <div className={styles.panel} ref={panelRef}>
           <div className={styles.panelHeader}>
             <span>{t("assistant_title")}</span>
             <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close assistant">
@@ -171,6 +189,7 @@ export default function Assistant() {
         </div>
       )}
       <button
+        ref={fabRef}
         className={styles.fab}
         onClick={() => setOpen((o) => !o)}
         aria-label="Toggle assistant"

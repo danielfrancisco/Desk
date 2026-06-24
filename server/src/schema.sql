@@ -191,7 +191,26 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Full-text search index over course content (assignment instructions, test
+-- questions, announcements, and extracted file/slide text). One row per source;
+-- `tsv` is auto-maintained from title+body so the assistant can search contents.
+CREATE TABLE IF NOT EXISTS search_documents (
+  id          SERIAL PRIMARY KEY,
+  course_id   INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_id   INTEGER NOT NULL,
+  title       TEXT NOT NULL DEFAULT '',
+  body        TEXT NOT NULL DEFAULT '',
+  tsv         tsvector GENERATED ALWAYS AS (
+                to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(body, ''))
+              ) STORED,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (source_type, source_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_meetings_course      ON meetings(course_id);
 CREATE INDEX IF NOT EXISTS idx_assignment_files_assignment ON assignment_files(assignment_id);
 CREATE INDEX IF NOT EXISTS idx_cloud_accounts_user  ON cloud_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user   ON notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_search_documents_tsv    ON search_documents USING GIN (tsv);
+CREATE INDEX IF NOT EXISTS idx_search_documents_course ON search_documents(course_id);
