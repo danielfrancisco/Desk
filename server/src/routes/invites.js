@@ -5,7 +5,7 @@ import { requireAuth, requireAdmin } from "../middleware/auth.js";
 
 const router = Router();
 
-const INVITE_ROLES = ["teacher", "admin"];
+const INVITE_ROLES = ["student", "teacher"];
 const INVITE_TTL_DAYS = 7;
 
 // --- helpers shared with the registration route ---
@@ -49,10 +49,23 @@ router.get("/:token", async (req, res, next) => {
   }
 });
 
-// Admin: generate an invite link for a teacher (or another admin) in their org.
+// Admin: generate an invite link for a student or teacher in their org.
 router.post("/", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const role = INVITE_ROLES.includes(req.body?.role) ? req.body.role : "teacher";
+    const role = INVITE_ROLES.includes(req.body?.role) ? req.body.role : "student";
+    // At most one active (pending, unexpired) invite per role in an org — an
+    // admin keeps a single live student link and a single teacher link, no more.
+    const existing = await query(
+      `SELECT 1 FROM invites
+       WHERE role = $1 AND used_at IS NULL AND expires_at > now()
+         AND organization_id = (SELECT organization_id FROM users WHERE id = $2)`,
+      [role, req.user.id]
+    );
+    if (existing.rows.length) {
+      return res.status(409).json({
+        error: "There's already an active invite for that role — revoke it to make a new one.",
+      });
+    }
     const token = crypto.randomBytes(24).toString("base64url");
     // organization_id is derived from the admin's own row — an admin can only
     // ever invite into their own organization.

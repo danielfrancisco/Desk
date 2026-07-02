@@ -65,6 +65,23 @@
   border-radius: 6px;
 }
 
+.inviteList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.roleSelect {
+  border: 1px solid var(--brand);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.6rem;
+  color: var(--brand);
+  font-weight: 600;
+  accent-color: var(--brand);
+}
+
 .smallBtn {
   border: 1px solid var(--border);
   background: transparent;

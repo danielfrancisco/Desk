@@ -13,16 +13,13 @@ const DEFAULT_COLOR = "#3552d8";
 export default function Admin() {
   const { branding, refreshBranding, t, lang } = useSettings();
   const { user, refresh } = useAuth();
-  const org = user?.organization;
-  const signupLink = org?.join_code
-    ? `${window.location.origin}/login?org=${org.join_code}&mode=register`
-    : "";
   const [color, setColor] = useState(branding.theme_color || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sub, setSub] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [invites, setInvites] = useState([]);
+  const [inviteRole, setInviteRole] = useState("student");
   const [copied, setCopied] = useState(false);
 
   const loadInvites = () => api.get("/invites").then((d) => setInvites(d.invites)).catch(() => {});
@@ -43,7 +40,7 @@ export default function Admin() {
     setError("");
     setBusy(true);
     try {
-      await api.post("/invites", { role: "teacher" });
+      await api.post("/invites", { role: inviteRole });
       await loadInvites();
     } catch (err) {
       setError(err.message);
@@ -120,6 +117,10 @@ export default function Admin() {
     }
   };
 
+  // One active invite per role, so the generate button is off once that role
+  // already has a live link (revoke it to make another).
+  const roleTaken = invites.some((inv) => inv.role === inviteRole);
+
   return (
     <div className={styles.page}>
       <h1>{t("admin_heading")}</h1>
@@ -127,25 +128,42 @@ export default function Admin() {
       {error && <p className={styles.error}>{error}</p>}
 
       <section className={styles.card}>
-        <h2>{t("section_org")}</h2>
-        <p className={styles.hint}>{t("org_hint")}</p>
+        <h2>{t("section_invites")}</h2>
+        <p className={styles.hint}>{t("invites_hint")}</p>
         <div className={styles.row}>
-          <span className={styles.fieldLabel}>
-            {t("org_name_label")}: <strong>{org?.name}</strong>
-          </span>
-        </div>
-        <div className={styles.row}>
-          <span className={styles.fieldLabel}>
-            {t("org_join_code")}: <strong>{org?.join_code}</strong>
-          </span>
-          <button
-            className={styles.smallBtn}
-            onClick={() => copyLink(signupLink)}
-            disabled={busy || !signupLink}
+          <select
+            className={styles.roleSelect}
+            aria-label={t("invite_role")}
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            disabled={busy}
           >
-            {t("copy_signup_link")}
+            <option value="student">{t("student")}</option>
+            <option value="teacher">{t("teacher")}</option>
+          </select>
+          <button className={styles.smallBtn} onClick={genInvite} disabled={busy || roleTaken}>
+            {t("generate_invite")}
           </button>
+          {roleTaken && <span className={styles.hint}>{t("invite_active")}</span>}
           {copied && <span className={styles.hint}>{t("link_copied")}</span>}
+        </div>
+        <div className={styles.inviteList}>
+          {invites.map((inv) => {
+            const link = `${window.location.origin}/login?invite=${inv.token}`;
+            return (
+              <div key={inv.id} className={styles.row}>
+                <span className={styles.fieldLabel}>
+                  {t(inv.role)} — {t("invite_expires", { date: fmtDate(inv.expires_at, lang) })}
+                </span>
+                <button className={styles.smallBtn} onClick={() => copyLink(link)} disabled={busy}>
+                  {t("copy_link")}
+                </button>
+                <button className={styles.smallBtn} onClick={() => revokeInvite(inv.id)} disabled={busy}>
+                  {t("revoke")}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -233,33 +251,6 @@ export default function Admin() {
             </select>
           </label>
         </div>
-      </section>
-
-      <section className={styles.card}>
-        <h2>{t("section_invites")}</h2>
-        <p className={styles.hint}>{t("invites_hint")}</p>
-        <div className={styles.row}>
-          <button className={styles.smallBtn} onClick={genInvite} disabled={busy}>
-            {t("generate_invite")}
-          </button>
-          {copied && <span className={styles.hint}>{t("link_copied")}</span>}
-        </div>
-        {invites.map((inv) => {
-          const link = `${window.location.origin}/login?invite=${inv.token}`;
-          return (
-            <div key={inv.id} className={styles.row}>
-              <span className={styles.fieldLabel}>
-                {t(inv.role)} — {t("invite_expires", { date: fmtDate(inv.expires_at, lang) })}
-              </span>
-              <button className={styles.smallBtn} onClick={() => copyLink(link)} disabled={busy}>
-                {t("copy_link")}
-              </button>
-              <button className={styles.smallBtn} onClick={() => revokeInvite(inv.id)} disabled={busy}>
-                {t("revoke")}
-              </button>
-            </div>
-          );
-        })}
       </section>
 
       {sub && (

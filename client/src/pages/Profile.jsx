@@ -240,9 +240,7 @@ export default function Profile() {
         </div>
         <div className={styles.identity}>
           <h1>{user.name}</h1>
-          <p className={styles.sub}>
-            {t(user.role)} · {user.organization?.name}
-          </p>
+          <p className={styles.sub}>{t(user.role)}</p>
           <div className={styles.photoBtns}>
             <label className={styles.smallBtn}>
               {user.avatar ? t("change_photo") : t("upload_photo")}

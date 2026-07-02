@@ -76,7 +76,9 @@
 }
 
 .eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   padding: 0.3rem 0.9rem;
   margin-bottom: 1.1rem;
   border-radius: 999px;
@@ -86,6 +88,28 @@
   font-size: 0.82rem;
   font-weight: 600;
   letter-spacing: 0.01em;
+}
+
+/* A little constellation of sparks — one large flanked by two small — instead
+   of a single star. */
+.sparks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1em;
+  line-height: 1;
+}
+.sparkLg {
+  font-size: 1.15em;
+}
+.sparkSm {
+  font-size: 0.7em;
+  opacity: 0.75;
+}
+.sparks .sparkSm:first-child {
+  align-self: flex-end;
+}
+.sparks .sparkSm:last-child {
+  align-self: flex-start;
 }
 
 .hero h1 {

@@ -54,11 +54,34 @@ const publicBranding = (b) => ({
       : null,
 });
 
-// Public but org-aware: signed-in users get their organization's branding; the
-// pre-login landing/login page (no token) gets the plain defaults.
+// Resolve an org from an anonymous sign-up context: an invite token or an org
+// join code. Lets the (logged-out) create-account page wear the inviting org's
+// branding. Returns only branding-relevant ids — nothing sensitive.
+const orgIdFromQuery = async (req) => {
+  const { invite, join } = req.query;
+  if (invite) {
+    const { rows } = await query(
+      "SELECT organization_id FROM invites WHERE token = $1 AND used_at IS NULL AND expires_at > now()",
+      [invite]
+    );
+    return rows[0]?.organization_id ?? null;
+  }
+  if (join) {
+    const { rows } = await query("SELECT id FROM organizations WHERE join_code = $1", [
+      String(join).toUpperCase(),
+    ]);
+    return rows[0]?.id ?? null;
+  }
+  return null;
+};
+
+// Public but org-aware: signed-in users get their organization's branding; a
+// signed-out visitor arriving via an invite/sign-up link gets that org's
+// branding; otherwise the plain Desk defaults.
 router.get("/", optionalAuth, async (req, res, next) => {
   try {
-    res.json(publicBranding(await getBranding(await currentOrgId(req))));
+    const orgId = (await orgIdFromQuery(req)) ?? (await currentOrgId(req));
+    res.json(publicBranding(await getBranding(orgId)));
   } catch (err) {
     next(err);
   }

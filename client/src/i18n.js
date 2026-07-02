@@ -51,7 +51,7 @@ export const dict = {
     sub_canceled_note: "Canceled — access continues until {date}.",
 
     // admin page
-    admin_heading: "Appearance",
+    admin_heading: "Admin",
     admin_sub: "These settings apply to everyone.",
     section_logo: "Logo & icon",
     logo_hint:
@@ -302,10 +302,12 @@ export const dict = {
     org_name_label: "Name",
     org_join_code: "Student sign-up code",
     copy_signup_link: "Copy sign-up link",
-    section_invites: "Invite teachers",
+    section_invites: "Invite",
     invites_hint:
-      "Generate a one-time link to invite a teacher. Anyone who opens it can create a teacher account; links expire in 7 days.",
-    generate_invite: "Generate teacher invite",
+      "Generate a one-time link to invite a student or teacher. Whoever opens it creates an account in your organization with that role; links expire in 7 days.",
+    generate_invite: "Generate invite link",
+    invite_role: "Role",
+    invite_active: "Already active — revoke it to make a new one.",
     copy_link: "Copy link",
     link_copied: "Link copied.",
     revoke: "Revoke",
@@ -387,7 +389,7 @@ export const dict = {
     sub_cancel: "Cancelar suscripción",
     sub_canceled_note: "Cancelada — el acceso continúa hasta el {date}.",
 
-    admin_heading: "Apariencia",
+    admin_heading: "Administración",
     admin_sub: "Estos ajustes se aplican a todos los usuarios.",
     section_logo: "Logo e icono",
     logo_hint:
@@ -634,10 +636,12 @@ export const dict = {
     org_name_label: "Nombre",
     org_join_code: "Código de registro de estudiantes",
     copy_signup_link: "Copiar enlace de registro",
-    section_invites: "Invitar profesores",
+    section_invites: "Invitar",
     invites_hint:
-      "Genera un enlace de un solo uso para invitar a un profesor. Cualquiera que lo abra puede crear una cuenta de profesor; los enlaces caducan en 7 días.",
-    generate_invite: "Generar invitación de profesor",
+      "Genera un enlace de un solo uso para invitar a un estudiante o profesor. Quien lo abra crea una cuenta en tu organización con ese rol; los enlaces caducan en 7 días.",
+    generate_invite: "Generar enlace de invitación",
+    invite_role: "Rol",
+    invite_active: "Ya hay uno activo — revócalo para crear otro.",
     copy_link: "Copiar enlace",
     link_copied: "Enlace copiado.",
     revoke: "Revocar",

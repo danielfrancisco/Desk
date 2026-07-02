@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "./api.js";
 import { useAuth } from "./auth.jsx";
 import { dict, detectLanguage } from "./i18n.js";
@@ -26,6 +27,9 @@ const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite");
+  const orgCode = searchParams.get("org");
   const [settings, setSettings] = useState(loadLocal);
   // Deployment-wide branding set by admins.
   const [branding, setBranding] = useState({
@@ -36,14 +40,26 @@ export function SettingsProvider({ children }) {
     price_usd: null,
   });
 
-  const refreshBranding = () =>
-    api.get("/branding").then(setBranding).catch(() => {});
+  const refreshBranding = () => {
+    // Signed-in users get their own org's branding. A signed-out visitor who
+    // arrives via an invite link (or an org sign-up link) gets THAT org's
+    // branding, so the create-account page wears the school's logo, colors and
+    // fonts — otherwise the plain Desk defaults.
+    const q =
+      !user && inviteToken
+        ? `?invite=${encodeURIComponent(inviteToken)}`
+        : !user && orgCode
+          ? `?join=${encodeURIComponent(orgCode)}`
+          : "";
+    return api.get(`/branding${q}`).then(setBranding).catch(() => {});
+  };
 
   // Branding is per-organization, so re-fetch whenever the signed-in user
-  // changes (login/logout switches which org's branding — if any — applies).
+  // changes (login/logout switches which org's branding applies) or the
+  // logged-out sign-up context (invite / org code in the URL) changes.
   useEffect(() => {
     refreshBranding();
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, inviteToken, orgCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Language saved on the account follows the user across devices.
   useEffect(() => {

@@ -191,20 +191,27 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Admin-issued invitations for privileged roles. Students self-register (and
--- pay), so they never need one; teachers/admins are created only via an invite
--- link an admin generates. A token is single-use (used_at set when consumed)
--- and expires.
+-- Admin-issued invitations. An admin generates a single-use link for a student
+-- or a teacher; whoever opens it creates an account with that role in the
+-- admin's organization. A token is single-use (used_at set when consumed) and
+-- expires.
 CREATE TABLE IF NOT EXISTS invites (
   id         SERIAL PRIMARY KEY,
   token      TEXT NOT NULL UNIQUE,
-  role       TEXT NOT NULL CHECK (role IN ('teacher', 'admin')),
+  role       TEXT NOT NULL CHECK (role IN ('student', 'teacher', 'admin')),
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   used_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
   used_at    TIMESTAMPTZ,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Widen the role constraint on databases created before students could be
+-- invited (the table above is only created once; existing DBs keep the old
+-- CHECK until we drop and re-add it here). 'admin' stays permitted at the DB
+-- level so the re-add never trips over a legacy row; the app only ever creates
+-- student/teacher invites (see INVITE_ROLES).
+ALTER TABLE invites DROP CONSTRAINT IF EXISTS invites_role_check;
+ALTER TABLE invites ADD CONSTRAINT invites_role_check CHECK (role IN ('student', 'teacher', 'admin'));
 
 -- Full-text search index over course content (assignment instructions, test
 -- questions, announcements, and extracted file/slide text). One row per source;

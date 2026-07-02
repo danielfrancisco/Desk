@@ -34,7 +34,14 @@ export default function Landing() {
       </header>
 
       <section className={styles.hero}>
-        <span className={styles.eyebrow}>✦ {t("tagline")}</span>
+        <span className={styles.eyebrow}>
+          <span className={styles.sparks} aria-hidden="true">
+            <span className={styles.sparkSm}>✦</span>
+            <span className={styles.sparkLg}>✦</span>
+            <span className={styles.sparkSm}>✦</span>
+          </span>
+          {t("tagline")}
+        </span>
         <h1>{t("landing_hero")}</h1>
         <p className={styles.sub}>{t("landing_sub")}</p>
         {user ? (
@@ -84,7 +91,7 @@ export default function Landing() {
       </section>
 
       <footer className={styles.footer}>
-        <span className={styles.footerBrand}>Desk</span> {t("tagline")}
+        <span className={styles.footerBrand}>Desk </span> 
       </footer>
     </div>
   );
