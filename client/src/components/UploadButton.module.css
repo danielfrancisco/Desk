@@ -1,0 +1,26 @@
+/* Matches the app's standard primary button, with room for the upload icon. */
+.uploadBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  align-self: self-start;
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+.uploadBtn:hover {
+  background: var(--brand-dark);
+}
+
+.uploadBtn:disabled {
+  opacity: 0.5;
+}
+
+.uploadBtn svg {
+  flex-shrink: 0;
+}

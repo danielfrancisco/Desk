@@ -4,8 +4,10 @@ import { useT } from "./settings.jsx";
 import Layout from "./components/Layout.jsx";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
+import ResetPassword from "./pages/ResetPassword.jsx";
 import Subscribe from "./pages/Subscribe.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Profile from "./pages/Profile.jsx";
 import Admin from "./pages/Admin.jsx";
 import Course from "./pages/Course.jsx";
 import Assignment from "./pages/Assignment.jsx";
@@ -36,9 +38,11 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/reset" element={<ResetPassword />} />
       <Route path="/subscribe" element={<Subscribe />} />
       <Route path="/" element={<Gate />}>
         <Route index element={<Home />} />
+        <Route path="me" element={<Profile />} />
         <Route path="courses/:courseId" element={<Course />} />
         <Route path="assignments/:assignmentId" element={<Assignment />} />
         <Route path="files/:fileId" element={<FileDownload />} />

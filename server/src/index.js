@@ -3,6 +3,7 @@ import helmet from "helmet";
 import cors from "cors";
 import config, { aiEnabled, googleDriveEnabled } from "./config.js";
 import { migrate, waitForDb } from "./db.js";
+import { backfillTenancy } from "./tenancy.js";
 import { seedIfEmpty } from "./seed.js";
 import { backfillSearchIndex } from "./search.js";
 import authRoutes from "./routes/auth.js";
@@ -14,8 +15,10 @@ import { courseAnnouncements } from "./routes/announcements.js";
 import meetingRoutes, { courseMeetings } from "./routes/meetings.js";
 import cloudRoutes from "./routes/cloud.js";
 import notificationRoutes from "./routes/notifications.js";
+import meRoutes from "./routes/me.js";
 import billingRoutes, { stripeWebhook } from "./routes/billing.js";
 import brandingRoutes from "./routes/branding.js";
+import inviteRoutes from "./routes/invites.js";
 import aiRoutes from "./ai/index.js";
 import { requireAuth } from "./middleware/auth.js";
 import { requireSubscription } from "./middleware/subscription.js";
@@ -36,6 +39,7 @@ app.get("/api/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
 app.use("/api/auth", authRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/branding", brandingRoutes); // public read; admin-only writes
+app.use("/api/invites", inviteRoutes); // public token check; admin-only management
 
 // Everything below the paywall: platform features need an active subscription.
 const paywalled = [requireAuth, requireSubscription];
@@ -54,6 +58,9 @@ app.use("/api/ai", aiRoutes);
 // Cloud connectors guard per-route (the OAuth callback must stay public).
 app.use("/api/cloud", cloudRoutes);
 app.use("/api/notifications", paywalled, notificationRoutes);
+// /api/me guards per-route: the photo GET is public (served to <img>), the rest
+// require auth + subscription.
+app.use("/api/me", meRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 
@@ -69,6 +76,7 @@ app.use((err, _req, res, _next) => {
 async function main() {
   await waitForDb();
   await migrate();
+  await backfillTenancy();
   if (config.seedDemoData) await seedIfEmpty();
   app.listen(config.port, () => {
     console.log(`Desk API listening on :${config.port}`);

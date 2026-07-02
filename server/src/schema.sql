@@ -191,6 +191,21 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Admin-issued invitations for privileged roles. Students self-register (and
+-- pay), so they never need one; teachers/admins are created only via an invite
+-- link an admin generates. A token is single-use (used_at set when consumed)
+-- and expires.
+CREATE TABLE IF NOT EXISTS invites (
+  id         SERIAL PRIMARY KEY,
+  token      TEXT NOT NULL UNIQUE,
+  role       TEXT NOT NULL CHECK (role IN ('teacher', 'admin')),
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  used_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  used_at    TIMESTAMPTZ,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Full-text search index over course content (assignment instructions, test
 -- questions, announcements, and extracted file/slide text). One row per source;
 -- `tsv` is auto-maintained from title+body so the assistant can search contents.
@@ -214,3 +229,55 @@ CREATE INDEX IF NOT EXISTS idx_cloud_accounts_user  ON cloud_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user   ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_search_documents_tsv    ON search_documents USING GIN (tsv);
 CREATE INDEX IF NOT EXISTS idx_search_documents_course ON search_documents(course_id);
+
+-- ===========================================================================
+-- Multi-tenancy. Each organization is one tenant (a school/college/company).
+-- Users, courses and invites belong to exactly one organization; every other
+-- table inherits its tenant through the course or user it hangs off, so the
+-- existing per-user access checks keep tenants isolated. Branding, previously a
+-- single deployment-wide app_settings row, now lives per-organization.
+--
+-- Columns are added NULLable; boot-time backfill (tenancy.js) assigns any legacy
+-- pre-multi-tenant rows to a Default Organization, and the app always stamps the
+-- organization on insert. app_settings is left in place (vestigial) so an
+-- in-place upgrade can copy its branding into the Default Organization.
+-- ===========================================================================
+CREATE TABLE IF NOT EXISTS organizations (
+  id               SERIAL PRIMARY KEY,
+  name             TEXT NOT NULL,
+  join_code        TEXT NOT NULL UNIQUE,   -- students self-register with this
+  theme_color      TEXT,
+  icon_stored_name TEXT,
+  icon_mime        TEXT,
+  font_family      TEXT,
+  font_size        TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE users   ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_users_org   ON users(organization_id);
+CREATE INDEX IF NOT EXISTS idx_courses_org ON courses(organization_id);
+CREATE INDEX IF NOT EXISTS idx_invites_org ON invites(organization_id);
+
+-- Self-service password recovery: a single-use, expiring token per request.
+-- The token is emailed (or, until SMTP is wired up, logged server-side) as a
+-- link the user opens to set a new password.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token      TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
+-- Optional per-user profile photo, stored on disk like branding icons. Served
+-- by ?user=<id> since <img> tags can't send an auth header (avatars aren't
+-- sensitive); the initials avatar is the fallback when unset.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_stored_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_mime TEXT;

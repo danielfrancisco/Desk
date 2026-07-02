@@ -49,7 +49,19 @@ router.post("/checkout", requireAuth, async (req, res, next) => {
 
     const session = await stripe().checkout.sessions.create({
       mode: "subscription",
-      line_items: [{ price: config.billing.stripePriceId, quantity: 1 }],
+      // Price the subscription inline from config so the charge follows
+      // priceUsd — no pre-created Stripe Price to keep in sync.
+      line_items: [
+        {
+          price_data: {
+            currency: config.billing.currency,
+            unit_amount: Math.round(config.billing.priceUsd * 100),
+            recurring: { interval: "month" },
+            product_data: { name: "Desk subscription" },
+          },
+          quantity: 1,
+        },
+      ],
       customer_email: req.user.email,
       client_reference_id: String(req.user.id),
       success_url: `${config.clientOrigin}/subscribe?success=1`,

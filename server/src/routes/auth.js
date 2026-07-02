@@ -1,9 +1,13 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
-import { query } from "../db.js";
+import config from "../config.js";
+import { query, withTransaction } from "../db.js";
 import { signToken, requireAuth } from "../middleware/auth.js";
-import { subscriptionActive } from "../middleware/subscription.js";
+import { hasAccess } from "../middleware/subscription.js";
+import { findValidInvite, markInviteUsed } from "./invites.js";
+import { deliverPasswordReset } from "../mail.js";
 
 const router = Router();
 
@@ -14,8 +18,18 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-const USER_COLS =
-  "id, name, email, role, settings, subscription_status, subscription_ends_at";
+// The user plus their organization, in the shape every auth response uses.
+async function fetchUser(id) {
+  const { rows } = await query(
+    `SELECT u.id, u.name, u.email, u.role, u.settings,
+            u.subscription_status, u.subscription_ends_at, u.avatar_stored_name,
+            u.organization_id, o.name AS organization_name, o.join_code AS organization_join_code
+     FROM users u JOIN organizations o ON o.id = u.organization_id
+     WHERE u.id = $1`,
+    [id]
+  );
+  return rows[0] || null;
+}
 
 const publicUser = (u) => ({
   id: u.id,
@@ -23,34 +37,119 @@ const publicUser = (u) => ({
   email: u.email,
   role: u.role,
   settings: u.settings || {},
-  subscription_active: subscriptionActive(u),
+  subscription_active: hasAccess(u),
+  // Cache-busted by the stored filename (a fresh UUID on each upload).
+  avatar: u.avatar_stored_name
+    ? `/api/me/photo?user=${u.id}&v=${encodeURIComponent(u.avatar_stored_name)}`
+    : null,
+  organization: {
+    id: u.organization_id,
+    name: u.organization_name,
+    // The join code lets anyone create a student account in the org, so only
+    // admins (who hand it out) ever see it.
+    join_code: u.role === "admin" ? u.organization_join_code : undefined,
+  },
 });
+
+const respondWithUser = async (res, userId, status = 200) => {
+  const user = await fetchUser(userId);
+  res.status(status).json({ token: signToken(user), user: publicUser(user) });
+};
+
+// Inserts a user into an existing organization. Returns the new id, or null if
+// the email is already taken (the unique constraint short-circuits the insert).
+async function createUser({ name, email, hash, role, organizationId }, db = query) {
+  const { rows } = await db(
+    `INSERT INTO users (name, email, password_hash, role, organization_id)
+     VALUES ($1, lower($2), $3, $4, $5)
+     ON CONFLICT (email) DO NOTHING
+     RETURNING id`,
+    [name.trim(), email.trim(), hash, role, organizationId]
+  );
+  return rows[0]?.id || null;
+}
+
+const newJoinCode = () => crypto.randomBytes(4).toString("hex").toUpperCase();
+
+// Creates a brand-new organization and its first admin (the owner) atomically —
+// if the email is taken, the whole thing rolls back so no empty org is left.
+async function createOrgWithOwner({ orgName, name, email, hash }) {
+  return withTransaction(async (client) => {
+    const db = (text, params) => client.query(text, params);
+    const { rows } = await db(
+      "INSERT INTO organizations (name, join_code) VALUES ($1, $2) RETURNING id",
+      [orgName, newJoinCode()]
+    );
+    const userId = await createUser(
+      { name, email, hash, role: "admin", organizationId: rows[0].id },
+      db
+    );
+    if (!userId) {
+      const err = new Error("An account with that email already exists");
+      err.code = "EMAIL_TAKEN";
+      throw err;
+    }
+    return userId;
+  });
+}
 
 router.post("/register", authLimiter, async (req, res, next) => {
   try {
-    const { name, email, password, role } = req.body || {};
+    const { name, email, password, invite, orgName, orgCode } = req.body || {};
     if (!name || !email || !password) {
       return res.status(400).json({ error: "name, email and password are required" });
     }
     if (password.length < 8) {
       return res.status(400).json({ error: "Password must be at least 8 characters" });
     }
-    if (role && !["student", "teacher", "admin"].includes(role)) {
-      return res.status(400).json({ error: "role must be 'student', 'teacher' or 'admin'" });
-    }
     const hash = await bcrypt.hash(password, 10);
-    const { rows } = await query(
-      `INSERT INTO users (name, email, password_hash, role)
-       VALUES ($1, lower($2), $3, $4)
-       ON CONFLICT (email) DO NOTHING
-       RETURNING ${USER_COLS}`,
-      [name.trim(), email.trim(), hash, role || "student"]
-    );
-    if (rows.length === 0) {
-      return res.status(409).json({ error: "An account with that email already exists" });
+
+    // Three ways to register, and the registrant never freely picks their role:
+    //   • invite link   → the invited role (teacher/admin), in the inviter's org
+    //   • organization name → creates a new org and makes you its admin (owner)
+    //   • organization code → joins an existing org as a student
+    let userId;
+    if (invite) {
+      const inviteRow = await findValidInvite(invite);
+      if (!inviteRow) {
+        return res.status(400).json({ error: "This invite link is invalid or has expired" });
+      }
+      userId = await createUser({
+        name,
+        email,
+        hash,
+        role: inviteRow.role,
+        organizationId: inviteRow.organization_id,
+      });
+      if (!userId) {
+        return res.status(409).json({ error: "An account with that email already exists" });
+      }
+      await markInviteUsed(inviteRow.id, userId);
+    } else if (orgName?.trim()) {
+      try {
+        userId = await createOrgWithOwner({ orgName: orgName.trim(), name, email, hash });
+      } catch (err) {
+        if (err.code === "EMAIL_TAKEN") return res.status(409).json({ error: err.message });
+        throw err;
+      }
+    } else if (orgCode?.trim()) {
+      const { rows } = await query("SELECT id FROM organizations WHERE join_code = $1", [
+        orgCode.trim().toUpperCase(),
+      ]);
+      if (!rows.length) {
+        return res.status(400).json({ error: "No organization has that code" });
+      }
+      userId = await createUser({ name, email, hash, role: "student", organizationId: rows[0].id });
+      if (!userId) {
+        return res.status(409).json({ error: "An account with that email already exists" });
+      }
+    } else {
+      return res.status(400).json({
+        error: "Provide an organization code to join, or an organization name to create one.",
+      });
     }
-    const user = rows[0];
-    res.status(201).json({ token: signToken(user), user: publicUser(user) });
+
+    await respondWithUser(res, userId, 201);
   } catch (err) {
     next(err);
   }
@@ -63,13 +162,90 @@ router.post("/login", authLimiter, async (req, res, next) => {
       return res.status(400).json({ error: "email and password are required" });
     }
     const { rows } = await query(
-      `SELECT ${USER_COLS}, password_hash FROM users WHERE email = lower($1)`,
+      "SELECT id, password_hash FROM users WHERE email = lower($1)",
       [email.trim()]
     );
-    const user = rows[0];
-    const ok = user && (await bcrypt.compare(password, user.password_hash));
+    const row = rows[0];
+    const ok = row && (await bcrypt.compare(password, row.password_hash));
     if (!ok) return res.status(401).json({ error: "Invalid email or password" });
-    res.json({ token: signToken(user), user: publicUser(user) });
+    await respondWithUser(res, row.id);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const RESET_TTL_MINUTES = 60;
+
+// Request a password reset link. Always returns a generic 200 (even for an
+// unknown email) so the endpoint can't be used to probe which emails exist.
+router.post("/forgot", authLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (email) {
+      const { rows } = await query("SELECT id FROM users WHERE email = $1", [email]);
+      if (rows.length) {
+        const token = crypto.randomBytes(32).toString("base64url");
+        await query(
+          `INSERT INTO password_resets (user_id, token, expires_at)
+           VALUES ($1, $2, now() + ($3 || ' minutes')::interval)`,
+          [rows[0].id, token, String(RESET_TTL_MINUTES)]
+        );
+        await deliverPasswordReset(email, `${config.clientOrigin}/reset?token=${token}`);
+      }
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Complete a reset: consume a valid token and set the new password, then log the
+// user straight in. The guarded UPDATE makes the token strictly single-use.
+router.post("/reset", authLimiter, async (req, res, next) => {
+  try {
+    const { token, password } = req.body || {};
+    if (!token || !password) {
+      return res.status(400).json({ error: "token and password are required" });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" });
+    }
+    const consumed = await query(
+      `UPDATE password_resets SET used_at = now()
+       WHERE token = $1 AND used_at IS NULL AND expires_at > now()
+       RETURNING user_id`,
+      [token]
+    );
+    if (!consumed.rows.length) {
+      return res.status(400).json({ error: "This reset link is invalid or has expired" });
+    }
+    const hash = await bcrypt.hash(password, 10);
+    await query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+      hash,
+      consumed.rows[0].user_id,
+    ]);
+    await respondWithUser(res, consumed.rows[0].user_id);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Change password while signed in — verifies the current password first.
+router.post("/change-password", requireAuth, async (req, res, next) => {
+  try {
+    const { current_password, new_password } = req.body || {};
+    if (!current_password || !new_password) {
+      return res.status(400).json({ error: "current_password and new_password are required" });
+    }
+    if (new_password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" });
+    }
+    const { rows } = await query("SELECT password_hash FROM users WHERE id = $1", [req.user.id]);
+    const ok = rows.length && (await bcrypt.compare(current_password, rows[0].password_hash));
+    if (!ok) return res.status(401).json({ error: "Current password is incorrect" });
+    const hash = await bcrypt.hash(new_password, 10);
+    await query("UPDATE users SET password_hash = $1 WHERE id = $2", [hash, req.user.id]);
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -78,11 +254,9 @@ router.post("/login", authLimiter, async (req, res, next) => {
 // Reads the DB (not just the JWT) so settings and subscription are fresh.
 router.get("/me", requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await query(`SELECT ${USER_COLS} FROM users WHERE id = $1`, [
-      req.user.id,
-    ]);
-    if (rows.length === 0) return res.status(401).json({ error: "Account not found" });
-    res.json({ user: publicUser(rows[0]) });
+    const user = await fetchUser(req.user.id);
+    if (!user) return res.status(401).json({ error: "Account not found" });
+    res.json({ user: publicUser(user) });
   } catch (err) {
     next(err);
   }
@@ -102,12 +276,11 @@ router.patch("/settings", requireAuth, async (req, res, next) => {
         patch[key] = v;
       }
     }
-    const { rows } = await query(
-      `UPDATE users SET settings = settings || $2::jsonb WHERE id = $1
-       RETURNING ${USER_COLS}`,
+    await query(
+      "UPDATE users SET settings = settings || $2::jsonb WHERE id = $1",
       [req.user.id, JSON.stringify(patch)]
     );
-    res.json({ user: publicUser(rows[0]) });
+    res.json({ user: publicUser(await fetchUser(req.user.id)) });
   } catch (err) {
     next(err);
   }

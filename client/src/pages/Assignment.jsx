@@ -1,10 +1,12 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate, fmtScore } from "../i18n.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import CloudImport from "../components/CloudImport.jsx";
+import Modal from "../components/Modal.jsx";
+import UploadButton from "../components/UploadButton.jsx";
 import modalStyles from "../components/Modal.module.css";
 import styles from "./Assignment.module.css";
 
@@ -123,6 +125,7 @@ function TeacherAttach({ assignment, onChanged }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showUpload, setShowUpload] = useState(false);
 
   const attachFileId = (fileId) => api.post(`/assignments/${assignment.id}/files`, { file_id: fileId });
 
@@ -139,6 +142,7 @@ function TeacherAttach({ assignment, onChanged }) {
       await attachFileId(up.file.id);
       setFile(null);
       e.target.reset?.();
+      setShowUpload(false);
       onChanged();
     } catch (err) {
       setError(err.message);
@@ -151,6 +155,7 @@ function TeacherAttach({ assignment, onChanged }) {
     setError("");
     try {
       await attachFileId(cloudFile.id);
+      setShowUpload(false);
       onChanged();
     } catch (err) {
       setError(err.message);
@@ -159,95 +164,208 @@ function TeacherAttach({ assignment, onChanged }) {
 
   return (
     <div>
-      <CloudImport
-        courseId={assignment.course_id}
-        description={`${t("material_for")} ${assignment.title}`}
-        onImported={importFromCloud}
-      />
-      <form className={styles.formRow} onSubmit={attach}>
-        <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-        <button className={styles.primaryBtn} disabled={!file || busy}>
-          {busy ? t("uploading") : t("attach_file")}
-        </button>
-        {error && <p className={styles.error}>{error}</p>}
-      </form>
+      {/* Cloud import + file upload sit in a popup so the assignment view stays
+          focused; the Upload button reveals them. */}
+      <UploadButton onClick={() => setShowUpload(true)} />
+      {showUpload && (
+        <Modal title={t("attach_file")} onClose={() => setShowUpload(false)}>
+          <CloudImport
+            courseId={assignment.course_id}
+            description={`${t("material_for")} ${assignment.title}`}
+            onImported={importFromCloud}
+          />
+          <form className={styles.formRow} onSubmit={attach}>
+            <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+            <button className={styles.primaryBtn} disabled={!file || busy}>
+              {busy ? t("uploading") : t("attach_file")}
+            </button>
+            {error && <p className={styles.error}>{error}</p>}
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
 
-// Teacher builds the test: each question is either multiple-choice (with a marked
-// correct answer) or a free-text box the student fills in.
+// Turn a saved question from the server into an editable card.
+let draftSeq = 0;
+const blankCard = () => ({
+  key: `d${++draftSeq}`,
+  id: null,
+  type: "choice",
+  prompt: "",
+  options: ["", ""],
+  correct: 0,
+  savedSig: null,
+});
+const cardFromQuestion = (q) => ({
+  key: `q${q.id}`,
+  id: q.id,
+  type: q.type,
+  prompt: q.prompt,
+  options: q.type === "choice" && q.options?.length ? [...q.options] : ["", ""],
+  correct: q.type === "choice" ? q.correct_index : 0,
+  savedSig: null, // set below so we don't re-save an untouched question
+});
+
+// A normalized signature of a card's content, used to detect real edits.
+const cardSig = (c) =>
+  JSON.stringify(
+    c.type === "text"
+      ? { type: "text", prompt: c.prompt.trim() }
+      : {
+          type: "choice",
+          prompt: c.prompt.trim(),
+          options: c.options.map((o) => o.trim()),
+          correct: c.correct,
+        }
+  );
+
+// A card is "complete" — and thus ready to save — once the teacher has written
+// the prompt (free response), or the prompt plus at least two options with one
+// marked correct (multiple choice).
+const cardComplete = (c) => {
+  if (!c.prompt.trim()) return false;
+  if (c.type === "text") return true;
+  const kept = c.options.map((o) => o.trim()).filter(Boolean);
+  return kept.length >= 2 && !!c.options[c.correct]?.trim();
+};
+
+// Build the request body, dropping blank options and re-pointing correct_index
+// at the option actually sent so the index never drifts out of sync.
+const cardBody = (c) => {
+  if (c.type === "text") return { type: "text", prompt: c.prompt.trim() };
+  const kept = [];
+  let keptCorrect = -1;
+  c.options.forEach((opt, i) => {
+    const v = opt.trim();
+    if (!v) return;
+    if (i === c.correct) keptCorrect = kept.length;
+    kept.push(v);
+  });
+  if (kept.length < 2 || keptCorrect < 0) return null;
+  return { type: "choice", prompt: c.prompt.trim(), options: kept, correct_index: keptCorrect };
+};
+
+// Teacher builds the test as a list of editable cards. A card is saved to the
+// test the moment it's complete and the teacher moves off it (blur); editing a
+// saved card and moving off it updates it. "Add question" only appends a new
+// blank card — it never commits the one you're on.
 function QuestionEditor({ assignment, questions, onChanged }) {
   const { t } = useSettings();
-  const [type, setType] = useState("choice");
-  const [prompt, setPrompt] = useState("");
-  const [options, setOptions] = useState(["", ""]);
-  const [correct, setCorrect] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const setOption = (i, v) => setOptions((o) => o.map((x, idx) => (idx === i ? v : x)));
-  const addOption = () => setOptions((o) => (o.length >= 6 ? o : [...o, ""]));
-  const removeOption = (i) =>
-    setOptions((o) => {
-      if (o.length <= 2) return o;
-      // Keep the "correct" mark pointing at the same option after removal.
-      setCorrect((c) => (c === i ? 0 : c > i ? c - 1 : c));
-      return o.filter((_, idx) => idx !== i);
+  const [cards, setCards] = useState(() => {
+    const initial = (questions || []).map((q) => {
+      const c = cardFromQuestion(q);
+      return { ...c, savedSig: cardSig(c) };
     });
+    return initial.length ? initial : [blankCard()];
+  });
+  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState(null);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  // The most recent save, so "Publish" can wait for the question the teacher
+  // just left to land server-side before asking the server to publish.
+  const commitRef = useRef(Promise.resolve());
+  // Cards with a save in flight, so a second blur doesn't POST a duplicate.
+  const savingRef = useRef(new Set());
 
-  const reset = () => {
-    setType("choice");
-    setPrompt("");
-    setOptions(["", ""]);
-    setCorrect(0);
-  };
+  const savedCount = cards.filter((c) => c.id).length;
+  const update = (key, patch) =>
+    setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  const setOption = (key, i, v) =>
+    setCards((cs) =>
+      cs.map((c) => (c.key === key ? { ...c, options: c.options.map((x, idx) => (idx === i ? v : x)) } : c))
+    );
+  const addOption = (key) =>
+    setCards((cs) => cs.map((c) => (c.key === key ? { ...c, options: c.options.length >= 6 ? c.options : [...c.options, ""] } : c)));
+  const removeOption = (key, i) =>
+    setCards((cs) =>
+      cs.map((c) => {
+        if (c.key !== key || c.options.length <= 2) return c;
+        // Keep the "correct" mark pointing at the same option after removal.
+        const correct = c.correct === i ? 0 : c.correct > i ? c.correct - 1 : c.correct;
+        return { ...c, correct, options: c.options.filter((_, idx) => idx !== i) };
+      })
+    );
 
-  const add = async (e) => {
-    e.preventDefault();
+  // Persist a card once it's complete and has actually changed. Runs on blur,
+  // so writing a multiple-choice question that isn't finished yet just leaves it
+  // as a local draft until the teacher fills in the remaining options.
+  const commit = (card) => {
+    if (!cardComplete(card)) return Promise.resolve();
+    const sig = cardSig(card);
+    if (card.id && card.savedSig === sig) return Promise.resolve(); // saved, unchanged
+    if (savingRef.current.has(card.key)) return commitRef.current; // already saving
+    const body = cardBody(card);
+    if (!body) return Promise.resolve();
     setError("");
-    let body;
-    if (type === "text") {
-      body = { type: "text", prompt: prompt.trim() };
-    } else {
-      // Drop blank options and re-point correct_index at the option actually sent,
-      // so the index never drifts out of sync with the options.
-      const kept = [];
-      let keptCorrect = -1;
-      options.forEach((opt, i) => {
-        const v = opt.trim();
-        if (!v) return;
-        if (i === correct) keptCorrect = kept.length;
-        kept.push(v);
-      });
-      if (kept.length < 2) return setError(t("need_two_options"));
-      if (keptCorrect < 0) return setError(t("mark_correct_hint"));
-      body = { type: "choice", prompt: prompt.trim(), options: kept, correct_index: keptCorrect };
+    setErrorKey(null);
+    savingRef.current.add(card.key);
+    const knownIds = cardsRef.current.filter((c) => c.id).map((c) => c.id);
+    const p = (async () => {
+      try {
+        const res = card.id
+          ? await api.patch(`/assignments/${assignment.id}/questions/${card.id}`, body)
+          : await api.post(`/assignments/${assignment.id}/questions`, body);
+        // A freshly created question is the one id we didn't know before.
+        const newId = card.id || res.questions?.map((q) => q.id).find((qid) => !knownIds.includes(qid));
+        setCards((cs) => cs.map((c) => (c.key === card.key ? { ...c, id: newId ?? c.id, savedSig: sig } : c)));
+        onChanged();
+      } catch (err) {
+        setError(err.message);
+        setErrorKey(card.key);
+      } finally {
+        savingRef.current.delete(card.key);
+      }
+    })();
+    commitRef.current = p;
+    return p;
+  };
+
+  // Fires when focus leaves the whole card, not when moving between its fields.
+  const onCardBlur = (card) => (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    commit(card);
+  };
+
+  const remove = async (card) => {
+    if (!card.id) {
+      // Just a local draft — drop it without touching the server.
+      setCards((cs) => (cs.length > 1 ? cs.filter((c) => c.key !== card.key) : [blankCard()]));
+      return;
     }
-    setBusy(true);
     try {
-      await api.post(`/assignments/${assignment.id}/questions`, body);
-      reset();
+      await api.delete(`/assignments/${assignment.id}/questions/${card.id}`);
+      setCards((cs) => {
+        const next = cs.filter((c) => c.key !== card.key);
+        return next.length ? next : [blankCard()];
+      });
       onChanged();
     } catch (err) {
       setError(err.message);
-    } finally {
-      setBusy(false);
+      setErrorKey(card.key);
     }
   };
 
-  const remove = async (qid) => {
-    try {
-      await api.delete(`/assignments/${assignment.id}/questions/${qid}`);
-      onChanged();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+  // "Add question" only appends a new blank card. Don't pile up empty drafts.
+  const last = cards[cards.length - 1];
+  const lastEmpty = last && !last.id && !last.prompt.trim();
+  const addCard = () => setCards((cs) => [...cs, blankCard()]);
+
+  // Publish enables the moment every question is written: the prompt for free
+  // response, or the prompt plus the first two choices for multiple choice (the
+  // first choice is the default correct answer). An empty/unfinished question
+  // keeps it disabled.
+  const canPublish = cards.every(cardComplete);
 
   const setPublished = async (published) => {
     setError("");
+    setErrorKey(null);
     try {
+      // Clicking Publish blurs the current card; let that save finish first so
+      // the server sees the question before we ask it to publish.
+      if (published) await commitRef.current;
       await api.patch(`/assignments/${assignment.id}/publish`, { published });
       onChanged();
     } catch (err) {
@@ -258,97 +376,93 @@ function QuestionEditor({ assignment, questions, onChanged }) {
   return (
     <div className={styles.editor}>
       <div className={styles.publishRow}>
-        <h3>{t("questions_heading")} ({questions.length})</h3>
+        <h3>{t("questions_heading")} ({savedCount})</h3>
+      </div>
+      {savedCount === 0 && <p className={styles.meta}>{t("no_questions_yet")}</p>}
+
+      {cards.map((card, i) => (
+        <div key={card.key} className={styles.qForm} onBlur={onCardBlur(card)}>
+          <div className={styles.qItemHead}>
+            <strong>{t("question_label", { n: i + 1 })}</strong>
+            <button className={styles.linkBtn} type="button" onClick={() => remove(card)}>
+              {t("remove")}
+            </button>
+          </div>
+          <div className={styles.typeRow}>
+            <label className={styles.optLabel}>
+              <input
+                type="radio"
+                name={`qtype-${card.key}`}
+                checked={card.type === "choice"}
+                onChange={() => update(card.key, { type: "choice" })}
+              />
+              {t("type_choice")}
+            </label>
+            <label className={styles.optLabel}>
+              <input
+                type="radio"
+                name={`qtype-${card.key}`}
+                checked={card.type === "text"}
+                onChange={() => update(card.key, { type: "text" })}
+              />
+              {t("type_text")}
+            </label>
+          </div>
+          <input
+            placeholder={t("question_prompt_ph")}
+            value={card.prompt}
+            onChange={(e) => update(card.key, { prompt: e.target.value })}
+          />
+          {card.type === "choice" ? (
+            <>
+              <p className={styles.meta}>{t("mark_correct_hint")}</p>
+              {card.options.map((opt, oi) => (
+                <div key={oi} className={styles.optInputRow}>
+                  <input
+                    type="radio"
+                    name={`correct-${card.key}`}
+                    checked={card.correct === oi}
+                    onChange={() => update(card.key, { correct: oi })}
+                  />
+                  <input
+                    placeholder={t("option_ph", { n: oi + 1 })}
+                    value={opt}
+                    onChange={(e) => setOption(card.key, oi, e.target.value)}
+                  />
+                  {card.options.length > 2 && (
+                    <button type="button" className={styles.linkBtn} onClick={() => removeOption(card.key, oi)}>
+                      {t("remove")}
+                    </button>
+                  )}
+                </div>
+              ))}
+              {card.options.length < 6 && (
+                <button type="button" className={styles.secondaryBtn} onClick={() => addOption(card.key)}>
+                  {t("add_option")}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className={styles.meta}>{t("text_question_hint")}</p>
+          )}
+          {errorKey === card.key && error && <p className={styles.error}>{error}</p>}
+        </div>
+      ))}
+
+      {error && errorKey === null && <p className={styles.error}>{error}</p>}
+      <div className={styles.editorFooter}>
+        <button type="button" className={styles.primaryBtn} disabled={lastEmpty} onClick={addCard}>
+          {t("add_question")}
+        </button>
         <button
           type="button"
           className={styles.primaryBtn}
-          disabled={questions.length < 1}
+          disabled={!canPublish}
           onClick={() => setPublished(true)}
         >
           {t("publish_test")}
         </button>
       </div>
-      {questions.length === 0 && <p className={styles.meta}>{t("no_questions_yet")}</p>}
-      <ol className={styles.qList}>
-        {questions.map((q, i) => (
-          <li key={q.id} className={styles.qItem}>
-            <div className={styles.qItemHead}>
-              <strong>{t("question_label", { n: i + 1 })}. {q.prompt}</strong>
-              <button className={styles.linkBtn} type="button" onClick={() => remove(q.id)}>
-                {t("remove")}
-              </button>
-            </div>
-            {q.type === "text" ? (
-              <p className={styles.meta}>{t("short_answer_label")}</p>
-            ) : (
-              <ul className={styles.optionList}>
-                {q.options.map((opt, oi) => (
-                  <li
-                    key={oi}
-                    className={`${styles.option} ${oi === q.correct_index ? styles.optCorrect : ""}`}
-                  >
-                    <span>{opt}</span>
-                    {oi === q.correct_index && <span className={styles.mark}>✓</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ol>
-
-      <form className={styles.qForm} onSubmit={add}>
-        <div className={styles.typeRow}>
-          <label className={styles.optLabel}>
-            <input type="radio" name="qtype" checked={type === "choice"} onChange={() => setType("choice")} />
-            {t("type_choice")}
-          </label>
-          <label className={styles.optLabel}>
-            <input type="radio" name="qtype" checked={type === "text"} onChange={() => setType("text")} />
-            {t("type_text")}
-          </label>
-        </div>
-        <input
-          placeholder={t("question_prompt_ph")}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          required
-        />
-        {type === "choice" ? (
-          <>
-            <p className={styles.meta}>{t("mark_correct_hint")}</p>
-            {options.map((opt, i) => (
-              <div key={i} className={styles.optInputRow}>
-                <input
-                  type="radio"
-                  name="new-correct"
-                  checked={correct === i}
-                  onChange={() => setCorrect(i)}
-                />
-                <input
-                  placeholder={t("option_ph", { n: i + 1 })}
-                  value={opt}
-                  onChange={(e) => setOption(i, e.target.value)}
-                />
-                {options.length > 2 && (
-                  <button type="button" className={styles.linkBtn} onClick={() => removeOption(i)}>
-                    {t("remove")}
-                  </button>
-                )}
-              </div>
-            ))}
-            {options.length < 6 && (
-              <button type="button" className={styles.secondaryBtn} onClick={addOption}>
-                {t("add_option")}
-              </button>
-            )}
-          </>
-        ) : (
-          <p className={styles.meta}>{t("text_question_hint")}</p>
-        )}
-        {error && <p className={styles.error}>{error}</p>}
-        <button className={styles.primaryBtn} disabled={busy}>{t("add_question")}</button>
-      </form>
     </div>
   );
 }
@@ -491,6 +605,7 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
   const [cloudFile, setCloudFile] = useState(null); // { id, original_name } imported from cloud
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const graded = submission?.graded_at != null;
 
   const submit = async (e) => {
@@ -543,17 +658,29 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
       {submission && (
         <p className={styles.meta}>{t("submitted_note", { date: fmtDate(submission.submitted_at, lang) })}</p>
       )}
-      <CloudImport
-        courseId={assignment.course_id}
-        description={`${t("submission_for")} ${assignment.title}`}
-        onImported={(f) => { setCloudFile(f); setFile(null); }}
-      />
-      <label className={styles.meta}>{t("upload_file_label")}</label>
-      <input type="file" onChange={(e) => { setFile(e.target.files[0] || null); setCloudFile(null); }} />
-      {cloudFile ? (
+      {/* Choosing a file (device or cloud) happens in a popup; the picked file
+          is shown below and turned in with the inline Submit button. */}
+      <UploadButton onClick={() => setShowUpload(true)} />
+      {showUpload && (
+        <Modal title={t("upload_file_label")} onClose={() => setShowUpload(false)}>
+          <CloudImport
+            courseId={assignment.course_id}
+            description={`${t("submission_for")} ${assignment.title}`}
+            onImported={(f) => { setCloudFile(f); setFile(null); setShowUpload(false); }}
+          />
+          <label className={styles.meta}>{t("upload_file_label")}</label>
+          <input
+            type="file"
+            onChange={(e) => { setFile(e.target.files[0] || null); setCloudFile(null); setShowUpload(false); }}
+          />
+        </Modal>
+      )}
+      {file ? (
+        <p className={styles.meta}>{t("current_file")}: {file.name}</p>
+      ) : cloudFile ? (
         <p className={styles.meta}>{t("current_file")}: {cloudFile.original_name}</p>
       ) : (
-        submission?.file_id && !file && (
+        submission?.file_id && (
           <p className={styles.meta}>{t("current_file")}: {submission.file_name}</p>
         )
       )}

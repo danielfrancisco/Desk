@@ -15,9 +15,12 @@ const config = {
   },
   billing: {
     stripeSecretKey: process.env.STRIPE_SECRET_KEY || null,
-    stripePriceId: process.env.STRIPE_PRICE_ID || null,
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || null,
-    priceUsd: 20,
+    // The amount charged is built inline from priceUsd at checkout — no
+    // pre-created Stripe Price is needed. Change priceUsd (one value) and both
+    // the displayed price and the real Stripe charge follow.
+    priceUsd: 8,
+    currency: "usd",
   },
   cloud: {
     google: {
@@ -34,8 +37,7 @@ const config = {
 };
 
 export const aiEnabled = () => Boolean(config.ai.apiKey);
-export const stripeEnabled = () =>
-  Boolean(config.billing.stripeSecretKey && config.billing.stripePriceId);
+export const stripeEnabled = () => Boolean(config.billing.stripeSecretKey);
 export const googleDriveEnabled = () =>
   Boolean(config.cloud.google.clientId && config.cloud.google.clientSecret);
 

@@ -5,6 +5,8 @@ import { useSettings } from "../settings.jsx";
 import { fmtDate, fmtScore } from "../i18n.js";
 import CloudImport from "../components/CloudImport.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import Modal from "../components/Modal.jsx";
+import UploadButton from "../components/UploadButton.jsx";
 import modalStyles from "../components/Modal.module.css";
 import styles from "./Course.module.css";
 
@@ -112,6 +114,7 @@ function Files({ courseId, isTeacher }) {
   const [linkTitle, setLinkTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmFile, setConfirmFile] = useState(null);
+  const [showUpload, setShowUpload] = useState(false);
 
   const load = useCallback(
     (search = "") =>
@@ -142,6 +145,7 @@ function Files({ courseId, isTeacher }) {
       setFile(null);
       setDescription("");
       e.target.reset?.();
+      setShowUpload(false);
       load(q);
     } catch (err) {
       setError(err.message);
@@ -159,6 +163,7 @@ function Files({ courseId, isTeacher }) {
       await api.post(`/courses/${courseId}/files/link`, { url: linkUrl, title: linkTitle });
       setLinkUrl("");
       setLinkTitle("");
+      setShowUpload(false);
       load(q);
     } catch (err) {
       setError(err.message);
@@ -176,33 +181,42 @@ function Files({ courseId, isTeacher }) {
   return (
     <div>
       {/* Adding files (upload, link, cloud import) is teacher-only; students
-          browse, search and download. */}
-      {isTeacher && (
-        <div className={styles.addFiles}>
-          <CloudImport courseId={courseId} returnTo={`${window.location.pathname}?tab=files`} onImported={() => load(q)} />
+          browse, search and download. The controls live in a popup opened by
+          the Upload button so they don't clutter the file list. */}
+      {isTeacher && <UploadButton onClick={() => setShowUpload(true)} />}
+      {isTeacher && showUpload && (
+        <Modal title={t("add_files")} onClose={() => setShowUpload(false)}>
+          <div className={styles.addFiles}>
+            <CloudImport
+              courseId={courseId}
+              returnTo={`${window.location.pathname}?tab=files`}
+              onImported={() => { setShowUpload(false); load(q); }}
+            />
 
-          <form className={styles.stackForm} onSubmit={uploadFile}>
-            <span className={styles.addLabel}>{t("upload_file_label")}</span>
-            <div className={styles.formRow}>
-              <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
-              <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
-              <button className={styles.primaryBtn} disabled={!file || busy}>
-                {busy ? t("uploading") : t("upload")}
-              </button>
-            </div>
-          </form>
+            <form className={styles.stackForm} onSubmit={uploadFile}>
+              <span className={styles.addLabel}>{t("upload_file_label")}</span>
+              <div className={styles.formRow}>
+                <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
+                <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
+                <button className={styles.primaryBtn} disabled={!file || busy}>
+                  {busy ? t("uploading") : t("upload")}
+                </button>
+              </div>
+            </form>
 
-          <form className={styles.stackForm} onSubmit={addLink}>
-            <span className={styles.addLabel}>{t("add_link")}</span>
-            <div className={styles.formRow}>
-              <input placeholder={t("link_url_ph")} value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
-              <input placeholder={t("link_title_ph")} value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
-              <button className={styles.primaryBtn} disabled={!linkUrl.trim() || busy}>
-                {t("add_link_btn")}
-              </button>
-            </div>
-          </form>
-        </div>
+            <form className={styles.stackForm} onSubmit={addLink}>
+              <span className={styles.addLabel}>{t("add_link")}</span>
+              <div className={styles.formRow}>
+                <input placeholder={t("link_url_ph")} value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} />
+                <input placeholder={t("link_title_ph")} value={linkTitle} onChange={(e) => setLinkTitle(e.target.value)} />
+                <button className={styles.primaryBtn} disabled={!linkUrl.trim() || busy}>
+                  {t("add_link_btn")}
+                </button>
+              </div>
+            </form>
+            {error && <p className={styles.error}>{error}</p>}
+          </div>
+        </Modal>
       )}
 
       <form className={styles.formRow} onSubmit={search}>
@@ -329,6 +343,7 @@ function ClassContent({ courseId, isTeacher }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmFile, setConfirmFile] = useState(null);
+  const [showUpload, setShowUpload] = useState(false);
 
   const load = useCallback(
     () => api.get(`/courses/${courseId}/files?kind=material`).then((d) => setItems(d.files)),
@@ -352,6 +367,7 @@ function ClassContent({ courseId, isTeacher }) {
       setFile(null);
       setDescription("");
       e.target.reset?.();
+      setShowUpload(false);
       load();
     } catch (err) {
       setError(err.message);
@@ -369,29 +385,33 @@ function ClassContent({ courseId, isTeacher }) {
   return (
     <div>
       <p className={styles.contentHint}>{t("content_hint")}</p>
-      {isTeacher && (
-        <CloudImport
-          courseId={courseId}
-          kind="material"
-          returnTo={`${window.location.pathname}?tab=content`}
-          onImported={() => load()}
-        />
-      )}
-      {isTeacher && (
-        <form className={styles.stackForm} onSubmit={upload}>
-          <span className={styles.addLabel}>{t("upload_material_label")}</span>
-          <div className={styles.formRow}>
-            <input
-              type="file"
-              accept="image/*,.pdf,.ppt,.pptx,.key,.odp"
-              onChange={(e) => setFile(e.target.files[0] || null)}
-            />
-            <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
-            <button className={styles.primaryBtn} disabled={!file || busy}>
-              {busy ? t("uploading") : t("upload")}
-            </button>
-          </div>
-        </form>
+      {/* Upload controls (device + cloud) live in a popup behind the Upload
+          button, keeping the content grid uncluttered. */}
+      {isTeacher && <UploadButton onClick={() => setShowUpload(true)} />}
+      {isTeacher && showUpload && (
+        <Modal title={t("upload_material_label")} onClose={() => setShowUpload(false)}>
+          <CloudImport
+            courseId={courseId}
+            kind="material"
+            returnTo={`${window.location.pathname}?tab=content`}
+            onImported={() => { setShowUpload(false); load(); }}
+          />
+          <form className={styles.stackForm} onSubmit={upload}>
+            <span className={styles.addLabel}>{t("upload_material_label")}</span>
+            <div className={styles.formRow}>
+              <input
+                type="file"
+                accept="image/*,.pdf,.ppt,.pptx,.key,.odp"
+                onChange={(e) => setFile(e.target.files[0] || null)}
+              />
+              <input placeholder={t("file_desc_ph")} value={description} onChange={(e) => setDescription(e.target.value)} />
+              <button className={styles.primaryBtn} disabled={!file || busy}>
+                {busy ? t("uploading") : t("upload")}
+              </button>
+            </div>
+            {error && <p className={styles.error}>{error}</p>}
+          </form>
+        </Modal>
       )}
       {error && <p className={styles.error}>{error}</p>}
       {!items && <p>{t("loading")}</p>}

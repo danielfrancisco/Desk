@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: true,            // listen on 0.0.0.0 so the container port is reachable
+    allowedHosts: [".ngrok-free.app"], // allow any ngrok tunnel (subdomain changes per session)
     watch: {
       usePolling: true,    // detect file changes across the Docker/WSL boundary
     },

@@ -1,0 +1,194 @@
+.back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.avatarWrap {
+  flex: none;
+}
+.avatar,
+.avatarInitials {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatarInitials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(120deg, var(--brand), var(--brand-dark));
+  color: #fff;
+  font-size: 1.9rem;
+  font-weight: 700;
+}
+.identity h1 {
+  margin: 0;
+}
+.sub {
+  color: var(--text-muted);
+  margin: 0.2rem 0 0.6rem;
+}
+.photoBtns {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.smallBtn {
+  display: inline-block;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.smallBtn:hover {
+  background: var(--bg);
+}
+.primaryBtn {
+  align-self: flex-start;
+  background: linear-gradient(120deg, var(--brand), var(--brand-dark));
+  color: #fff;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+}
+.card h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.75rem;
+}
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cardHead h2 {
+  margin: 0;
+}
+.pwForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  max-width: 320px;
+}
+
+.error {
+  color: var(--danger);
+}
+.ok {
+  color: var(--brand);
+}
+.empty {
+  color: var(--text-muted);
+}
+.muted {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+/* Grades */
+.gradeCourses {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.gradeCourseHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.4rem;
+}
+.courseLink {
+  font-weight: 700;
+  color: var(--text);
+}
+.gradeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.gradeList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* Upcoming */
+.upcoming {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.upcomingItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.turnedIn {
+  color: var(--brand);
+  font-weight: 600;
+}
+.notTurnedIn {
+  color: var(--danger);
+}
+
+/* Teacher gradebook matrix */
+.tableWrap {
+  overflow-x: auto;
+}
+.gradebook {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+}
+.gradebook th,
+.gradebook td {
+  border: 1px solid var(--border);
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.gradebook thead th {
+  background: var(--bg);
+  vertical-align: bottom;
+}
+.colMax {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.85em;
+}
+.cell {
+  text-align: center;
+}

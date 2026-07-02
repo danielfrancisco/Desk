@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
+import { useAuth } from "../auth.jsx";
 import { useT } from "../settings.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import styles from "./Assistant.module.css";
@@ -78,15 +79,24 @@ function downloadsFromActions(actions) {
     .map((a) => a.input.file_id);
 }
 
+// Delete tools don't delete on call — they ask the user to confirm in-app. Each
+// kind maps to its dialog strings and the DELETE endpoint the confirm fires.
+const DELETE_KINDS = {
+  course: { titleKey: "delete_course", msgKey: "confirm_delete_course", doneKey: "course_deleted", path: "courses", typeName: true, goHome: true },
+  assignment: { titleKey: "delete_assignment", msgKey: "confirm_delete_assignment", doneKey: "assignment_deleted", path: "assignments" },
+  file: { titleKey: "delete_file", msgKey: "confirm_delete_file", doneKey: "file_deleted", path: "files" },
+};
+
 export default function Assistant() {
   const t = useT();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmCourse, setConfirmCourse] = useState(null); // { id, name } pending deletion
+  const [pendingConfirm, setPendingConfirm] = useState(null); // { kind, id, name } pending deletion
   const scrollRef = useRef(null);
   const panelRef = useRef(null);
   const fabRef = useRef(null);
@@ -109,16 +119,18 @@ export default function Assistant() {
   useEffect(() => {
     if (!open) return undefined;
     const onDocClick = (e) => {
-      if (confirmCourse) return;
+      if (pendingConfirm) return;
       if (panelRef.current?.contains(e.target)) return;
       if (fabRef.current?.contains(e.target)) return;
       setOpen(false);
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
-  }, [open, confirmCourse]);
+  }, [open, pendingConfirm]);
 
-  if (!enabled) return null;
+  // Admins only ever see the branding/billing page — high-risk actions the
+  // assistant deliberately can't touch — so it isn't offered to them at all.
+  if (!enabled || user?.role === "admin") return null;
 
   const send = async (e) => {
     e.preventDefault();
@@ -134,16 +146,10 @@ export default function Assistant() {
       for (const fileId of downloadsFromActions(d.actions)) {
         downloadFile(fileId).catch(() => {});
       }
-      // A delete_course tool call doesn't delete — it asks us to confirm in-app.
-      const del = (d.actions || []).find((a) => a.tool === "delete_course" && a.ok);
-      if (del?.input?.course_id != null) {
-        try {
-          const c = await api.get(`/courses/${del.input.course_id}`);
-          setConfirmCourse({ id: c.course.id, name: c.course.name });
-        } catch {
-          /* course may be gone or inaccessible — ignore */
-        }
-      }
+      // A delete tool call doesn't delete — it asks us to confirm in-app. The
+      // server surfaces the target as `confirm` ({ kind, id, name }).
+      const confirm = (d.actions || []).find((a) => a.confirm)?.confirm;
+      if (confirm && DELETE_KINDS[confirm.kind]) setPendingConfirm(confirm);
       const dest = navPathFromActions(d.actions);
       if (dest) navigate(dest);
     } catch (err) {
@@ -197,23 +203,26 @@ export default function Assistant() {
         {open ? "×" : "✦"}
       </button>
 
-      {confirmCourse && (
-        <ConfirmDialog
-          title={t("delete_course")}
-          message={t("confirm_delete_course")}
-          confirmLabel={t("delete_course")}
-          danger
-          confirmPhrase={confirmCourse.name}
-          phrasePrompt={t("confirm_delete_course_name", { name: confirmCourse.name })}
-          onConfirm={async () => {
-            await api.delete(`/courses/${confirmCourse.id}`);
-            setConfirmCourse(null);
-            setMessages((m) => [...m, { role: "assistant", content: t("course_deleted") }]);
-            navigate("/");
-          }}
-          onClose={() => setConfirmCourse(null)}
-        />
-      )}
+      {pendingConfirm && DELETE_KINDS[pendingConfirm.kind] && (() => {
+        const cfg = DELETE_KINDS[pendingConfirm.kind];
+        return (
+          <ConfirmDialog
+            title={t(cfg.titleKey)}
+            message={t(cfg.msgKey, { name: pendingConfirm.name })}
+            confirmLabel={t(cfg.titleKey)}
+            danger
+            confirmPhrase={cfg.typeName ? pendingConfirm.name : undefined}
+            phrasePrompt={cfg.typeName ? t("confirm_delete_course_name", { name: pendingConfirm.name }) : undefined}
+            onConfirm={async () => {
+              await api.delete(`/${cfg.path}/${pendingConfirm.id}`);
+              setPendingConfirm(null);
+              setMessages((m) => [...m, { role: "assistant", content: t(cfg.doneKey) }]);
+              if (cfg.goHome) navigate("/");
+            }}
+            onClose={() => setPendingConfirm(null)}
+          />
+        );
+      })()}
     </>
   );
 }

@@ -28,6 +28,13 @@ export function AuthProvider({ children }) {
     setUser(d.user);
   };
 
+  // Completing a reset returns a fresh session, so log the user straight in.
+  const resetPassword = async (token, password) => {
+    const d = await api.post("/auth/reset", { token, password });
+    setToken(d.token);
+    setUser(d.user);
+  };
+
   const logout = () => {
     clearToken();
     setUser(null);
@@ -37,7 +44,7 @@ export function AuthProvider({ children }) {
   const refresh = () => api.get("/auth/me").then((d) => setUser(d.user));
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>
+    <AuthContext.Provider value={{ user, loading, login, register, resetPassword, logout, refresh }}>
       {children}
     </AuthContext.Provider>
   );

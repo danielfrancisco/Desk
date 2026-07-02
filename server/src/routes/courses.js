@@ -42,9 +42,12 @@ router.post("/", requireTeacher, async (req, res, next) => {
   try {
     const { name, description } = req.body || {};
     if (!name?.trim()) return res.status(400).json({ error: "name is required" });
+    // The course lands in the teacher's own organization (derived from their
+    // row, so it never depends on the request carrying the org).
     const { rows } = await query(
-      `INSERT INTO courses (name, description, code, teacher_id)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
+      `INSERT INTO courses (name, description, code, teacher_id, organization_id)
+       SELECT $1, $2, $3, $4, organization_id FROM users WHERE id = $4
+       RETURNING *`,
       [name.trim(), description?.trim() || "", newCourseCode(), req.user.id]
     );
     res.status(201).json({ course: rows[0] });
@@ -57,7 +60,12 @@ router.post("/join", async (req, res, next) => {
   try {
     const code = (req.body?.code || "").trim().toUpperCase();
     if (!code) return res.status(400).json({ error: "code is required" });
-    const { rows } = await query("SELECT * FROM courses WHERE code = $1", [code]);
+    // A student can only join a course inside their own organization — a code
+    // from another tenant resolves to nothing here.
+    const { rows } = await query(
+      "SELECT * FROM courses WHERE code = $1 AND organization_id = (SELECT organization_id FROM users WHERE id = $2)",
+      [code, req.user.id]
+    );
     const course = rows[0];
     if (!course) return res.status(404).json({ error: "No course with that code" });
     if (course.teacher_id === req.user.id) {

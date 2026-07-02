@@ -315,6 +315,44 @@ router.post("/:id/questions", async (req, res, next) => {
   }
 });
 
+// Teacher edits a question in place (prompt, type, options, correct answer).
+router.patch("/:id/questions/:qid", async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const { rows } = await query("SELECT * FROM assignments WHERE id = $1", [id]);
+    const assignment = rows[0];
+    if (!assignment || !(await isCourseTeacher(req.user.id, assignment.course_id))) {
+      return res.status(404).json({ error: "Assignment not found" });
+    }
+    const prompt = String(req.body?.prompt || "").trim();
+    if (!prompt) return res.status(400).json({ error: "prompt is required" });
+    const type = req.body?.type === "text" ? "text" : "choice";
+
+    let options = [];
+    let correctIndex = 0;
+    if (type === "choice") {
+      options = (Array.isArray(req.body?.options) ? req.body.options : [])
+        .map((o) => String(o || "").trim())
+        .filter(Boolean);
+      correctIndex = Number(req.body?.correct_index);
+      if (options.length < 2) return res.status(400).json({ error: "at least two options are required" });
+      if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) {
+        return res.status(400).json({ error: "correct_index must point to one of the options" });
+      }
+    }
+
+    const result = await query(
+      `UPDATE questions SET prompt = $1, type = $2, options = $3::jsonb, correct_index = $4
+       WHERE id = $5 AND assignment_id = $6`,
+      [prompt, type, JSON.stringify(options), correctIndex, Number(req.params.qid), id]
+    );
+    if (result.rowCount === 0) return res.status(404).json({ error: "Question not found" });
+    res.json({ questions: await assignmentQuestions(id, true) });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Teacher removes a question from a test.
 router.delete("/:id/questions/:qid", async (req, res, next) => {
   try {

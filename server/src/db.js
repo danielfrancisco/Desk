@@ -10,6 +10,24 @@ export const pool = new Pool({ connectionString: config.databaseUrl });
 
 export const query = (text, params) => pool.query(text, params);
 
+// Runs fn inside a single transaction, passing it a dedicated client. Commits on
+// success, rolls back on any throw. Used where a multi-step write must be atomic
+// (e.g. creating an organization and its first admin together).
+export async function withTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export async function migrate() {

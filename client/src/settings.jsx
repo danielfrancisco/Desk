@@ -33,14 +33,17 @@ export function SettingsProvider({ children }) {
     icon: null,
     font_family: null,
     font_size: null,
+    price_usd: null,
   });
 
   const refreshBranding = () =>
     api.get("/branding").then(setBranding).catch(() => {});
 
+  // Branding is per-organization, so re-fetch whenever the signed-in user
+  // changes (login/logout switches which org's branding — if any — applies).
   useEffect(() => {
     refreshBranding();
-  }, []);
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Language saved on the account follows the user across devices.
   useEffect(() => {
@@ -92,7 +95,8 @@ export function SettingsProvider({ children }) {
       setSettings((s) => ({ ...s, ...patch }));
       if (user) api.patch("/auth/settings", patch).catch(() => {});
     };
-    return { settings, update, t, lang, branding, refreshBranding };
+    const price = branding.price_usd != null ? `$${branding.price_usd}` : "";
+    return { settings, update, t, lang, branding, refreshBranding, price };
   }, [settings, user, branding]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

@@ -1,8 +1,15 @@
+import crypto from "node:crypto";
 import { query } from "../db.js";
 import { canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
+import { reindexAssignment, reindexFile } from "../search.js";
+import { notifyUsers, courseStudentIds } from "../routes/notifications.js";
 
 // Every tool runs with the requesting user's identity — the assistant can never
-// see or do more than the signed-in user could through the regular UI.
+// see or do more than the signed-in user could through the regular UI. The goal
+// is full parity: anything a user can do in the UI, the assistant can do too —
+// EXCEPT school-wide branding and billing, which are admin-only, high-risk
+// actions deliberately kept out of the assistant's reach (the assistant isn't
+// even shown to admins).
 
 export const toolDefinitions = [
   {
@@ -224,12 +231,249 @@ export const toolDefinitions = [
       additionalProperties: false,
     },
   },
+  {
+    name: "create_course",
+    description:
+      "Create a new course. Teachers only — the current user becomes its teacher and gets a join code to share with students. Confirm the course name with the teacher before calling.",
+    input_schema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "The course name, e.g. 'Philosophy'." },
+        description: { type: "string", description: "Optional short description." },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "join_course",
+    description:
+      "Enroll the current user in a course using its join code (the code a teacher shares). Use when the user says e.g. 'join the class with code ABCD1234'.",
+    input_schema: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "The course join code." },
+      },
+      required: ["code"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_course",
+    description:
+      "Rename a course or change its description. Only the course's own teacher can do this. Resolve the id with list_my_courses first. Pass only the fields to change — omitted fields are left as they are.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer" },
+        name: { type: "string", description: "New name. Omit to keep the current one." },
+        description: { type: "string", description: "New description. Omit to keep the current one." },
+      },
+      required: ["course_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "update_assignment",
+    description:
+      "Edit an existing assignment's title, instructions, points, or due date. Teachers only. Pass only the fields to change — omitted fields keep their current values; pass due_at as an empty string to clear the due date. Confirm the changes before calling. To edit a test's questions, use add_question / remove_question.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        title: { type: "string" },
+        instructions: { type: "string" },
+        points: { type: "integer" },
+        due_at: { type: "string", description: "ISO 8601 timestamp, or an empty string to clear the due date." },
+      },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_assignment",
+    description:
+      "Delete an assignment and all of its submissions. Teachers only. This does NOT delete immediately — it opens a confirmation in the app the teacher must accept. After calling, tell the user you've opened a confirmation; never claim it is already deleted.",
+    input_schema: {
+      type: "object",
+      properties: { assignment_id: { type: "integer" } },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_assignment_published",
+    description:
+      "Publish or unpublish a test so students can (or can't) see and take it. Teachers only. Publishing requires the test to have at least one question. Pass published=false to hide it again.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        published: { type: "boolean", description: "true to publish (default), false to unpublish." },
+      },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "reopen_assignment",
+    description:
+      "Reopen a published test for editing. WARNING: this DISCARDS ALL student submissions and grades for the test and unpublishes it. Teachers only. Always spell out that the submissions will be lost and get explicit confirmation before calling.",
+    input_schema: {
+      type: "object",
+      properties: { assignment_id: { type: "integer" } },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_question",
+    description:
+      "Add a question to a test assignment. Teachers only. A 'choice' question needs at least two options and correct_index pointing at the right one; a 'text' question is free-text the teacher grades by hand.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        prompt: { type: "string", description: "The question text." },
+        type: { type: "string", enum: ["choice", "text"], description: "Defaults to 'choice'." },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          description: "Answer options for a choice question (at least two).",
+        },
+        correct_index: { type: "integer", description: "0-based index of the correct option (choice questions)." },
+      },
+      required: ["assignment_id", "prompt"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "remove_question",
+    description: "Remove a question from a test. Teachers only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        question_id: { type: "integer" },
+      },
+      required: ["assignment_id", "question_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "detach_file_from_assignment",
+    description:
+      "Remove an attached file from an assignment (the file itself stays in the course). Teachers only. The opposite of attach_file_to_assignment.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assignment_id: { type: "integer" },
+        file_id: { type: "integer" },
+      },
+      required: ["assignment_id", "file_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_file_link",
+    description:
+      "Add a link (e.g. a cloud document or website) as a course resource in the Files section. Teachers only. Unlike uploading a file, you CAN do this yourself because it's just a URL. The class is notified.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer" },
+        url: { type: "string", description: "The http(s) link to share." },
+        title: { type: "string", description: "Display name. Defaults to the link's host." },
+        description: { type: "string" },
+      },
+      required: ["course_id", "url"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "delete_file",
+    description:
+      "Delete a course file (or remove a shared link). Allowed for the course teacher or whoever uploaded it. This does NOT delete immediately — it opens a confirmation in the app the user must accept. After calling, say you've opened a confirmation; never claim it is already deleted. Find the id with search_files.",
+    input_schema: {
+      type: "object",
+      properties: { file_id: { type: "integer" } },
+      required: ["file_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_submissions",
+    description:
+      "List the students' submissions for an assignment — who submitted, when, their grade if graded, and the submission_id needed to grade it. Teachers only. Use for 'who turned in the essay', 'show me submissions', or to find a submission_id before grading.",
+    input_schema: {
+      type: "object",
+      properties: { assignment_id: { type: "integer" } },
+      required: ["assignment_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "grade_submission",
+    description:
+      "Grade a student's submission: a numeric grade (0 to the assignment's max points) and optional written feedback. Teachers only. Get the submission_id from list_submissions, and confirm the grade before calling. (Per-question marking of auto-graded multiple-choice tests isn't supported here — set the overall grade.)",
+    input_schema: {
+      type: "object",
+      properties: {
+        submission_id: { type: "integer" },
+        grade: { type: "number", description: "Score between 0 and the assignment's max points." },
+        feedback: { type: "string", description: "Optional feedback for the student." },
+      },
+      required: ["submission_id", "grade"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_notifications",
+    description:
+      "List the user's recent in-app notifications (new assignments, files, announcements, submissions), newest first, each marked read or unread.",
+    input_schema: {
+      type: "object",
+      properties: {
+        unread_only: { type: "boolean", description: "If true, only notifications not yet read." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "mark_notifications_read",
+    description: "Mark all of the user's notifications as read.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "update_settings",
+    description:
+      "Change the user's own preferences. Currently the interface language. Use when the user says e.g. 'switch the app to Spanish'.",
+    input_schema: {
+      type: "object",
+      properties: {
+        language: { type: "string", enum: ["en", "es"], description: "Interface language code." },
+      },
+      required: ["language"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 async function assertCourseAccess(user, courseId) {
   if (!(await canAccessCourse(user.id, courseId))) {
     throw new Error(`No access to course ${courseId} (or it does not exist).`);
   }
+}
+
+// Loads an assignment and asserts the user teaches its course — the guard shared
+// by every teacher-only assignment tool.
+async function loadTeacherAssignment(user, assignmentId) {
+  const { rows } = await query("SELECT * FROM assignments WHERE id = $1", [assignmentId]);
+  const assignment = rows[0];
+  if (!assignment || !(await isCourseTeacher(user.id, assignment.course_id))) {
+    throw new Error(`Assignment ${assignmentId} not found, or you are not its teacher.`);
+  }
+  return assignment;
 }
 
 const handlers = {
@@ -289,6 +533,12 @@ const handlers = {
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = $1
        WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
          AND sd.tsv @@ plainto_tsquery('simple', $2)
+         -- Academic integrity: a test's contents (instructions + questions) are
+         -- searchable only by its teacher — never surface them to students.
+         AND NOT (
+           sd.source_type = 'assignment' AND c.teacher_id <> $1
+           AND EXISTS (SELECT 1 FROM assignments a WHERE a.id = sd.source_id AND a.type = 'test')
+         )
          ${courseFilter}
        ORDER BY ts_rank(sd.tsv, plainto_tsquery('simple', $2)) DESC
        LIMIT 8`,
@@ -478,12 +728,19 @@ const handlers = {
   },
 
   async submit_assignment(user, { assignment_id, content, file_id, link_url }) {
-    const { rows } = await query("SELECT course_id FROM assignments WHERE id = $1", [assignment_id]);
+    const { rows } = await query("SELECT course_id, type FROM assignments WHERE id = $1", [assignment_id]);
     if (!rows.length) throw new Error(`Assignment ${assignment_id} not found.`);
-    const courseId = rows[0].course_id;
+    const { course_id: courseId, type } = rows[0];
     await assertCourseAccess(user, courseId);
     if (await isCourseTeacher(user.id, courseId)) {
       throw new Error("Teachers cannot submit to their own assignments.");
+    }
+    // A test is taken question by question in the app — never submitted through
+    // the assistant (which would create a blank, answer-less submission).
+    if (type === "test") {
+      throw new Error(
+        "This is a test — it must be taken in the app, not submitted through the assistant. Open it with the navigate tool so the student can take it themselves."
+      );
     }
     if (!content?.trim() && !file_id && !link_url?.trim()) {
       throw new Error("Provide content, a file_id, or a link_url to submit.");
@@ -542,10 +799,281 @@ const handlers = {
     }
     return {
       pending_confirmation: true,
-      course_id: course.id,
+      kind: "course",
+      id: course.id,
       name: course.name,
       note: "Awaiting the teacher's confirmation in the app — the course is NOT deleted yet.",
     };
+  },
+
+  async create_course(user, { name, description }) {
+    if (user.role !== "teacher") {
+      throw new Error("Only teachers can create courses.");
+    }
+    if (!name?.trim()) throw new Error("A course name is required.");
+    const code = crypto.randomBytes(4).toString("hex").toUpperCase();
+    const { rows } = await query(
+      `INSERT INTO courses (name, description, code, teacher_id, organization_id)
+       SELECT $1, $2, $3, $4, organization_id FROM users WHERE id = $4
+       RETURNING id, name, description, code`,
+      [name.trim(), description?.trim() || "", code, user.id]
+    );
+    return { created: true, course: rows[0] };
+  },
+
+  async join_course(user, { code }) {
+    const joinCode = String(code || "").trim().toUpperCase();
+    if (!joinCode) throw new Error("A join code is required.");
+    // Scoped to the user's own organization — a code from another tenant won't
+    // resolve, so the assistant can't cross-enroll a user into another org.
+    const { rows } = await query(
+      "SELECT id, name, teacher_id FROM courses WHERE code = $1 AND organization_id = (SELECT organization_id FROM users WHERE id = $2)",
+      [joinCode, user.id]
+    );
+    const course = rows[0];
+    if (!course) throw new Error("No course has that join code.");
+    if (course.teacher_id === user.id) {
+      throw new Error("You teach this course — you can't join your own course as a student.");
+    }
+    await query(
+      "INSERT INTO enrollments (course_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+      [course.id, user.id]
+    );
+    return { joined: true, course: { id: course.id, name: course.name } };
+  },
+
+  async update_course(user, { course_id, name, description }) {
+    const { rows } = await query(
+      "SELECT id, name, description, teacher_id FROM courses WHERE id = $1",
+      [course_id]
+    );
+    const course = rows[0];
+    if (!course || course.teacher_id !== user.id) {
+      throw new Error(`Course ${course_id} not found, or you are not its teacher.`);
+    }
+    const newName = name?.trim() || course.name;
+    const newDesc = description === undefined ? course.description : description?.trim() || "";
+    const updated = await query(
+      "UPDATE courses SET name = $1, description = $2 WHERE id = $3 RETURNING id, name, description",
+      [newName, newDesc, course_id]
+    );
+    return { updated: true, course: updated.rows[0] };
+  },
+
+  async update_assignment(user, { assignment_id, title, instructions, points, due_at }) {
+    const a = await loadTeacherAssignment(user, assignment_id);
+    const newTitle = title?.trim() || a.title;
+    const newInstr = instructions === undefined ? a.instructions : instructions?.trim() || "";
+    const newPoints = Number.isFinite(Number(points)) ? Number(points) : a.points;
+    // Omitted due_at keeps the current date; an empty string clears it.
+    const newDue = due_at === undefined ? a.due_at : due_at?.trim() ? due_at : null;
+    const { rows } = await query(
+      `UPDATE assignments SET title = $1, instructions = $2, points = $3, due_at = $4
+       WHERE id = $5 RETURNING id, title, type, points, due_at, published`,
+      [newTitle, newInstr, newPoints, newDue, assignment_id]
+    );
+    await reindexAssignment(assignment_id);
+    return { updated: true, assignment: rows[0] };
+  },
+
+  async delete_assignment(user, { assignment_id }) {
+    const a = await loadTeacherAssignment(user, assignment_id);
+    return {
+      pending_confirmation: true,
+      kind: "assignment",
+      id: a.id,
+      name: a.title,
+      note: "Awaiting the teacher's confirmation in the app — nothing is deleted yet.",
+    };
+  },
+
+  async set_assignment_published(user, { assignment_id, published }) {
+    const a = await loadTeacherAssignment(user, assignment_id);
+    const makePublished = published !== false;
+    if (makePublished) {
+      const q = await query("SELECT 1 FROM questions WHERE assignment_id = $1 LIMIT 1", [assignment_id]);
+      if (!q.rows.length) throw new Error("Add at least one question before publishing this test.");
+    }
+    await query("UPDATE assignments SET published = $1 WHERE id = $2", [makePublished, assignment_id]);
+    if (makePublished) {
+      await notifyUsers(await courseStudentIds(a.course_id), {
+        courseId: a.course_id,
+        type: "assignment",
+        title: `New test: ${a.title}`,
+        link: `/assignments/${assignment_id}`,
+      });
+    }
+    return { published: makePublished, assignment_id };
+  },
+
+  async reopen_assignment(user, { assignment_id }) {
+    await loadTeacherAssignment(user, assignment_id);
+    await query("DELETE FROM submissions WHERE assignment_id = $1", [assignment_id]);
+    await query("UPDATE assignments SET published = false WHERE id = $1", [assignment_id]);
+    return {
+      reopened: true,
+      assignment_id,
+      note: "All submissions were discarded and the test is now unpublished for editing.",
+    };
+  },
+
+  async add_question(user, { assignment_id, prompt, type, options, correct_index }) {
+    await loadTeacherAssignment(user, assignment_id);
+    const text = String(prompt || "").trim();
+    if (!text) throw new Error("A question prompt is required.");
+    const qType = type === "text" ? "text" : "choice";
+    let opts = [];
+    let correct = 0;
+    if (qType === "choice") {
+      opts = (Array.isArray(options) ? options : []).map((o) => String(o || "").trim()).filter(Boolean);
+      correct = Number(correct_index);
+      if (opts.length < 2) throw new Error("A choice question needs at least two options.");
+      if (!Number.isInteger(correct) || correct < 0 || correct >= opts.length) {
+        throw new Error("correct_index must point to one of the options.");
+      }
+    }
+    const { rows: posRows } = await query(
+      "SELECT COALESCE(MAX(position) + 1, 0) AS pos FROM questions WHERE assignment_id = $1",
+      [assignment_id]
+    );
+    const { rows } = await query(
+      `INSERT INTO questions (assignment_id, prompt, type, options, correct_index, position)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6) RETURNING id, prompt, type, position`,
+      [assignment_id, text, qType, JSON.stringify(opts), correct, posRows[0].pos]
+    );
+    await reindexAssignment(assignment_id);
+    return { added: true, question: rows[0] };
+  },
+
+  async remove_question(user, { assignment_id, question_id }) {
+    await loadTeacherAssignment(user, assignment_id);
+    await query("DELETE FROM questions WHERE id = $1 AND assignment_id = $2", [question_id, assignment_id]);
+    await reindexAssignment(assignment_id);
+    return { removed: true, question_id };
+  },
+
+  async detach_file_from_assignment(user, { assignment_id, file_id }) {
+    await loadTeacherAssignment(user, assignment_id);
+    await query("DELETE FROM assignment_files WHERE assignment_id = $1 AND file_id = $2", [
+      assignment_id,
+      file_id,
+    ]);
+    return { detached: true, assignment_id, file_id };
+  },
+
+  async add_file_link(user, { course_id, url, title, description }) {
+    if (!(await isCourseTeacher(user.id, course_id))) {
+      throw new Error("Only the teacher of this course can add links.");
+    }
+    let parsed;
+    try {
+      parsed = new URL(String(url || "").trim());
+      if (!/^https?:$/.test(parsed.protocol)) throw new Error();
+    } catch {
+      throw new Error("Provide a valid http(s) link.");
+    }
+    const linkTitle = String(title || "").trim() || parsed.hostname;
+    const { rows } = await query(
+      `INSERT INTO files (course_id, uploader_id, original_name, stored_name, mime_type, size_bytes, description, link_url)
+       VALUES ($1, $2, $3, '', 'text/uri-list', 0, $4, $5)
+       RETURNING id, original_name, link_url`,
+      [course_id, user.id, linkTitle, description?.trim() || "", parsed.toString()]
+    );
+    await reindexFile(rows[0].id);
+    await notifyUsers(await courseStudentIds(course_id), {
+      courseId: course_id,
+      type: "file",
+      title: `New file: ${rows[0].original_name}`,
+      link: `/courses/${course_id}?tab=files`,
+    });
+    return { added: true, file: rows[0] };
+  },
+
+  async delete_file(user, { file_id }) {
+    const { rows } = await query(
+      "SELECT id, course_id, original_name, uploader_id FROM files WHERE id = $1",
+      [file_id]
+    );
+    const file = rows[0];
+    if (!file || !(await canAccessCourse(user.id, file.course_id))) {
+      throw new Error(`File ${file_id} not found.`);
+    }
+    const allowed = file.uploader_id === user.id || (await isCourseTeacher(user.id, file.course_id));
+    if (!allowed) {
+      throw new Error("You can only delete a file you uploaded, or one in a course you teach.");
+    }
+    return {
+      pending_confirmation: true,
+      kind: "file",
+      id: file.id,
+      name: file.original_name,
+      note: "Awaiting the user's confirmation in the app — the file is NOT deleted yet.",
+    };
+  },
+
+  async list_submissions(user, { assignment_id }) {
+    const a = await loadTeacherAssignment(user, assignment_id);
+    const { rows } = await query(
+      `SELECT s.id AS submission_id, s.student_id, u.name AS student_name,
+              s.submitted_at, s.grade, s.graded_at IS NOT NULL AS graded,
+              s.content, s.link_url, f.original_name AS file_name
+       FROM submissions s JOIN users u ON u.id = s.student_id
+       LEFT JOIN files f ON f.id = s.file_id
+       WHERE s.assignment_id = $1 ORDER BY s.submitted_at DESC`,
+      [assignment_id]
+    );
+    return { assignment: { id: a.id, title: a.title, points: a.points }, submissions: rows };
+  },
+
+  async grade_submission(user, { submission_id, grade, feedback }) {
+    const { rows } = await query(
+      `SELECT s.id, a.course_id, a.points FROM submissions s
+       JOIN assignments a ON a.id = s.assignment_id WHERE s.id = $1`,
+      [submission_id]
+    );
+    const submission = rows[0];
+    if (!submission || !(await isCourseTeacher(user.id, submission.course_id))) {
+      throw new Error(`Submission ${submission_id} not found, or you are not the teacher of its course.`);
+    }
+    const score = Math.round(Number(grade) * 10) / 10;
+    if (!Number.isFinite(score) || score < 0 || score > submission.points) {
+      throw new Error(`Grade must be a number between 0 and ${submission.points}.`);
+    }
+    const { rows: updated } = await query(
+      `UPDATE submissions SET grade = $1, feedback = $2, graded_at = now()
+       WHERE id = $3 RETURNING id, grade, feedback`,
+      [score, feedback?.trim() || null, submission_id]
+    );
+    return { graded: true, submission: updated.rows[0] };
+  },
+
+  async list_notifications(user, { unread_only } = {}) {
+    const { rows } = await query(
+      `SELECT id, type, title, link, read_at, created_at
+       FROM notifications WHERE user_id = $1 ${unread_only ? "AND read_at IS NULL" : ""}
+       ORDER BY created_at DESC LIMIT 30`,
+      [user.id]
+    );
+    return { notifications: rows, unread: rows.filter((n) => n.read_at == null).length };
+  },
+
+  async mark_notifications_read(user) {
+    await query(
+      "UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL",
+      [user.id]
+    );
+    return { marked_read: true };
+  },
+
+  async update_settings(user, { language }) {
+    if (!["en", "es"].includes(language)) {
+      throw new Error("Supported languages are 'en' and 'es'.");
+    }
+    await query("UPDATE users SET settings = settings || $2::jsonb WHERE id = $1", [
+      user.id,
+      JSON.stringify({ language }),
+    ]);
+    return { updated: true, language };
   },
 };
 

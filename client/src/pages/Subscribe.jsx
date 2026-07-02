@@ -2,15 +2,13 @@ import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { useT } from "../settings.jsx";
+import { useSettings } from "../settings.jsx";
 import Brand from "../components/Brand.jsx";
 import styles from "./Subscribe.module.css";
 
-const PRICE = "$20";
-
 export default function Subscribe() {
   const { user, loading, logout, refresh } = useAuth();
-  const t = useT();
+  const { t, price } = useSettings();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -61,10 +59,10 @@ export default function Subscribe() {
     <div className={styles.page}>
       <div className={styles.card}>
         <h1 className={styles.brand}>{t("paywall_title")}</h1>
-        <p className={styles.sub}>{t("paywall_sub", { price: PRICE })}</p>
+        <p className={styles.sub}>{t("paywall_sub", { price })}</p>
 
         <p className={styles.price}>
-          {PRICE}
+          {price}
           <span className={styles.perMonth}>{t("per_month")}</span>
         </p>
 
@@ -81,7 +79,7 @@ export default function Subscribe() {
         {error && <p className={styles.error}>{error}</p>}
 
         <button className={styles.subscribeBtn} onClick={subscribe} disabled={Boolean(busy)}>
-          {busy ? t(busy) : t("subscribe", { price: PRICE })}
+          {busy ? t(busy) : t("subscribe", { price })}
         </button>
 
         {!stripeMode && <p className={styles.demoNote}>{t("paywall_demo_note")}</p>}

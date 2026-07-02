@@ -13,6 +13,8 @@
 .modal {
   width: 100%;
   max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--surface);
   border-radius: 14px;
   box-shadow: 0 10px 40px rgba(20, 26, 51, 0.25);

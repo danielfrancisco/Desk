@@ -227,6 +227,16 @@
 .publishRow h3 {
   margin: 0;
 }
+/* Footer row under the question cards: "Add question" on the left, "Publish
+   test" pinned to the right (its original x-position from the header row). */
+.editorFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
 .publishActions {
   display: flex;
   align-items: center;

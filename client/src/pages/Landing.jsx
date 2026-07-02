@@ -5,11 +5,9 @@ import { LANGUAGES } from "../i18n.js";
 import Brand from "../components/Brand.jsx";
 import styles from "./Landing.module.css";
 
-const PRICE = "$8";
-
 export default function Landing() {
   const { user } = useAuth();
-  const { settings, update, t } = useSettings();
+  const { settings, update, t, price } = useSettings();
 
   return (
     <div className={styles.page}>
@@ -44,7 +42,7 @@ export default function Landing() {
             {t("go_dashboard")}
           </Link>
         ) : (
-          <Link to="/login" className={styles.cta}>
+          <Link to="/login?mode=register" className={styles.cta}>
             {t("landing_cta")}
           </Link>
         )}
@@ -70,7 +68,7 @@ export default function Landing() {
         <h2>{t("pricing_title")}</h2>
         <div className={styles.priceCard}>
           <p className={styles.price}>
-            {PRICE}
+            {price}
             <span className={styles.perMonth}>{t("per_month")}</span>
           </p>
           <ul className={styles.planList}>
@@ -79,7 +77,7 @@ export default function Landing() {
             <li>{t("plan_feat3")}</li>
             <li>{t("plan_feat4")}</li>
           </ul>
-          <Link to="/login" className={`${styles.cta} ${styles.ctaWide}`}>
+          <Link to="/login?mode=register" className={`${styles.cta} ${styles.ctaWide}`}>
             {t("landing_cta")}
           </Link>
         </div>

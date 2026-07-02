@@ -15,33 +15,41 @@ export async function seedIfEmpty() {
   console.log("Seeding demo data...");
   const hash = await bcrypt.hash("password123", 10);
 
+  // All demo accounts live in one demo organization (tenant). Students can
+  // self-register into it with the DEMOSCHOOL code.
+  const org = (
+    await query(
+      "INSERT INTO organizations (name, join_code) VALUES ('Demo School', 'DEMOSCHOOL') RETURNING id"
+    )
+  ).rows[0];
+
   // Demo accounts come pre-subscribed so the seeded experience skips the paywall.
   const teacher = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role, subscription_status)
-       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher', 'active') RETURNING id`,
-      [hash]
+      `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
+       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher', 'active', $2) RETURNING id`,
+      [hash, org.id]
     )
   ).rows[0];
   const student = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role, subscription_status)
-       VALUES ('Sam Student', 'student@demo.test', $1, 'student', 'active') RETURNING id`,
-      [hash]
+      `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
+       VALUES ('Sam Student', 'student@demo.test', $1, 'student', 'active', $2) RETURNING id`,
+      [hash, org.id]
     )
   ).rows[0];
   await query(
-    `INSERT INTO users (name, email, password_hash, role, subscription_status)
-     VALUES ('Ada Admin', 'admin@demo.test', $1, 'admin', 'active')`,
-    [hash]
+    `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
+     VALUES ('Ada Admin', 'admin@demo.test', $1, 'admin', 'active', $2)`,
+    [hash, org.id]
   );
 
   const course = (
     await query(
-      `INSERT INTO courses (name, description, code, teacher_id)
-       VALUES ('Biology 101', 'Introduction to cell biology and genetics.', 'BIO101AA', $1)
+      `INSERT INTO courses (name, description, code, teacher_id, organization_id)
+       VALUES ('Biology 101', 'Introduction to cell biology and genetics.', 'BIO101AA', $1, $2)
        RETURNING id`,
-      [teacher.id]
+      [teacher.id, org.id]
     )
   ).rows[0];
 

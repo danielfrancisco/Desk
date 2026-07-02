@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import config from "../config.js";
 import { query } from "../db.js";
-import { requireAuth, requireAdmin } from "../middleware/auth.js";
+import { requireAuth, requireAdmin, optionalAuth, currentOrgId } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -28,35 +28,46 @@ const upload = multer({
       : cb(Object.assign(new Error("Icon must be an image"), { status: 400 })),
 });
 
-const getBranding = async () =>
-  (
-    await query(
-      "SELECT theme_color, icon_stored_name, icon_mime, font_family, font_size, updated_at FROM app_settings WHERE id = 1"
-    )
-  ).rows[0];
+const getBranding = async (orgId) =>
+  orgId == null
+    ? null
+    : (
+        await query(
+          "SELECT id, theme_color, icon_stored_name, icon_mime, font_family, font_size, updated_at FROM organizations WHERE id = $1",
+          [orgId]
+        )
+      ).rows[0];
 
 const publicBranding = (b) => ({
   theme_color: b?.theme_color || null,
   font_family: b?.font_family || null,
   font_size: b?.font_size || null,
-  // Cache-busted URL so a re-upload shows up immediately.
-  icon: b?.icon_stored_name
-    ? `/api/branding/icon?v=${new Date(b.updated_at).getTime()}`
-    : null,
+  // Single source of truth for the displayed price — the landing and paywall
+  // pages read it from here so the number never drifts between pages.
+  price_usd: config.billing.priceUsd,
+  // Cache-busted, org-scoped URL. The icon is fetched by <img>/<link rel=icon>,
+  // which can't send an auth header, so the org id travels in the query string
+  // (icons aren't sensitive). Empty until this org uploads one.
+  icon:
+    b?.icon_stored_name && b?.id
+      ? `/api/branding/icon?org=${b.id}&v=${new Date(b.updated_at).getTime()}`
+      : null,
 });
 
-// Public: the landing and login pages need branding before authentication.
-router.get("/", async (_req, res, next) => {
+// Public but org-aware: signed-in users get their organization's branding; the
+// pre-login landing/login page (no token) gets the plain defaults.
+router.get("/", optionalAuth, async (req, res, next) => {
   try {
-    res.json(publicBranding(await getBranding()));
+    res.json(publicBranding(await getBranding(await currentOrgId(req))));
   } catch (err) {
     next(err);
   }
 });
 
-router.get("/icon", async (_req, res, next) => {
+router.get("/icon", async (req, res, next) => {
   try {
-    const b = await getBranding();
+    const orgId = Number(req.query.org);
+    const b = Number.isInteger(orgId) ? await getBranding(orgId) : null;
     if (!b?.icon_stored_name) return res.status(404).json({ error: "No icon set" });
     res.type(b.icon_mime || "image/png");
     res.sendFile(path.resolve(config.uploadDir, b.icon_stored_name));
@@ -69,7 +80,8 @@ router.get("/icon", async (_req, res, next) => {
 // (icon file + the same fields). Empty string resets a field to the default.
 router.post("/", requireAuth, requireAdmin, upload.single("icon"), async (req, res, next) => {
   try {
-    const old = await getBranding();
+    const orgId = await currentOrgId(req);
+    const old = await getBranding(orgId);
     const sets = [];
     const params = [];
     const dropUpload = () => (req.file ? fs.unlink(req.file.path).catch(() => {}) : null);
@@ -106,27 +118,33 @@ router.post("/", requireAuth, requireAdmin, upload.single("icon"), async (req, r
     }
 
     if (sets.length > 0) {
-      await query(`UPDATE app_settings SET ${sets.join(", ")}, updated_at = now() WHERE id = 1`, params);
+      params.push(orgId);
+      await query(
+        `UPDATE organizations SET ${sets.join(", ")}, updated_at = now() WHERE id = $${params.length}`,
+        params
+      );
       if (req.file && old?.icon_stored_name) {
         await fs.unlink(path.resolve(config.uploadDir, old.icon_stored_name)).catch(() => {});
       }
     }
-    res.json(publicBranding(await getBranding()));
+    res.json(publicBranding(await getBranding(orgId)));
   } catch (err) {
     next(err);
   }
 });
 
-router.delete("/icon", requireAuth, requireAdmin, async (_req, res, next) => {
+router.delete("/icon", requireAuth, requireAdmin, async (req, res, next) => {
   try {
-    const old = await getBranding();
+    const orgId = await currentOrgId(req);
+    const old = await getBranding(orgId);
     await query(
-      "UPDATE app_settings SET icon_stored_name = NULL, icon_mime = NULL, updated_at = now() WHERE id = 1"
+      "UPDATE organizations SET icon_stored_name = NULL, icon_mime = NULL, updated_at = now() WHERE id = $1",
+      [orgId]
     );
     if (old?.icon_stored_name) {
       await fs.unlink(path.resolve(config.uploadDir, old.icon_stored_name)).catch(() => {});
     }
-    res.json(publicBranding(await getBranding()));
+    res.json(publicBranding(await getBranding(orgId)));
   } catch (err) {
     next(err);
   }
