@@ -1,9 +1,9 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import config, { aiEnabled, googleDriveEnabled } from "./config.js";
+import config, { aiEnabled, googleDriveEnabled, stripeEnabled, validateConfig } from "./config.js";
 import { migrate, waitForDb } from "./db.js";
-import { backfillTenancy } from "./tenancy.js";
+import { backfillTenancy, backfillOrgBilling } from "./tenancy.js";
 import { seedIfEmpty } from "./seed.js";
 import { backfillSearchIndex } from "./search.js";
 import authRoutes from "./routes/auth.js";
@@ -19,6 +19,8 @@ import meRoutes from "./routes/me.js";
 import billingRoutes, { stripeWebhook } from "./routes/billing.js";
 import brandingRoutes from "./routes/branding.js";
 import inviteRoutes from "./routes/invites.js";
+import adminRoutes from "./routes/admin.js";
+import { requireCapability } from "./capabilities.js";
 import aiRoutes from "./ai/index.js";
 import { requireAuth } from "./middleware/auth.js";
 import { requireSubscription } from "./middleware/subscription.js";
@@ -40,6 +42,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/branding", brandingRoutes); // public read; admin-only writes
 app.use("/api/invites", inviteRoutes); // public token check; admin-only management
+app.use("/api/admin", adminRoutes); // admin-only: user management + audit trail
 
 // Everything below the paywall: platform features need an active subscription.
 const paywalled = [requireAuth, requireSubscription];
@@ -47,9 +50,11 @@ app.use("/api/courses", paywalled, courseRoutes);
 app.use("/api/courses/:courseId/assignments", paywalled, courseAssignments);
 app.use("/api/courses/:courseId/files", paywalled, courseFiles);
 app.use("/api/courses/:courseId/announcements", paywalled, courseAnnouncements);
-app.use("/api/courses/:courseId/meetings", paywalled, courseMeetings);
+// Meetings carry the capability guard: today every institution type has them,
+// but the mount shows the pattern every profile-gated module must follow.
+app.use("/api/courses/:courseId/meetings", paywalled, requireCapability("meetings"), courseMeetings);
 app.use("/api/assignments", paywalled, assignmentRoutes);
-app.use("/api/meetings", paywalled, meetingRoutes);
+app.use("/api/meetings", paywalled, requireCapability("meetings"), meetingRoutes);
 app.use("/api/assignments/:assignmentId/submissions", paywalled, assignmentSubmissions);
 app.use("/api/submissions", paywalled, submissionRoutes);
 app.use("/api/files", paywalled, fileRoutes);
@@ -74,13 +79,16 @@ app.use((err, _req, res, _next) => {
 });
 
 async function main() {
+  validateConfig();
   await waitForDb();
   await migrate();
   await backfillTenancy();
+  await backfillOrgBilling();
   if (config.seedDemoData) await seedIfEmpty();
   app.listen(config.port, () => {
     console.log(`Desk API listening on :${config.port}`);
     console.log(`AI features: ${aiEnabled() ? `enabled (${config.ai.model})` : "disabled (no ANTHROPIC_API_KEY)"}`);
+    console.log(`Billing: ${stripeEnabled() ? "Stripe" : "demo mode (no real payments)"}`);
     console.log(`Google Drive: ${googleDriveEnabled() ? "enabled" : "disabled (no GOOGLE_CLIENT_ID/SECRET)"}`);
   });
   // Index anything not yet indexed (one-time, idempotent) without blocking boot.
@@ -89,5 +97,17 @@ async function main() {
 
 main().catch((err) => {
   console.error("Fatal startup error:", err);
+  process.exit(1);
+});
+
+// Last-resort crash handling: log the real error, then exit non-zero so the
+// container restart policy brings the server back in a known-good state
+// (continuing after an uncaught throw risks corrupt in-process state).
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+  process.exit(1);
+});
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception:", err);
   process.exit(1);
 });

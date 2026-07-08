@@ -12,6 +12,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    ports:
+      # Loopback-only, for running the API test suite (`npm test` in server/)
+      # and ad-hoc psql from this machine. Not reachable from the network.
+      - "127.0.0.1:5433:5432"
     restart: unless-stopped
 
   server:
@@ -19,10 +23,19 @@ services:
     environment:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-desk}:${POSTGRES_PASSWORD:-desk_dev_password}@db:5432/${POSTGRES_DB:-desk}
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env (generate one with openssl rand -hex 32)}"
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      BILLING_MODE: ${BILLING_MODE:-}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:8080}
       UPLOAD_DIR: /data/uploads
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      STORAGE_QUOTA_MB: ${STORAGE_QUOTA_MB:-10240}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-4-8}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

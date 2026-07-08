@@ -36,6 +36,7 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: rgba(255, 255, 255, 0.1);
+  
 }
 .lang,
 .langActive {
@@ -47,13 +48,28 @@
   color: var(--text);
 }
 .langActive {
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 
 .loginLink {
   font-weight: 600;
   color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .nav {
+    padding: 0.7rem 0.9rem;
+  }
+  .navRight {
+    gap: 0.6rem;
+  }
+  .hero {
+    padding: 3.25rem 1rem 2.5rem;
+  }
+  .sub {
+    font-size: 1.05rem;
+  }
 }
 
 /* Soft brand-tinted glow behind the hero — pure CSS, no imagery. */
@@ -83,7 +99,7 @@
   margin-bottom: 1.1rem;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
-  background: color-mix(in srgb, var(--primary) 7%, white);
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
   color: var(--primary);
   font-size: 0.82rem;
   font-weight: 600;
@@ -238,6 +254,12 @@
   font-size: 1rem;
   font-weight: 400;
   letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.billedNote {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
   color: var(--text-muted);
 }
 

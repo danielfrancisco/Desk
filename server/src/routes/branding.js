@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import config from "../config.js";
 import { query } from "../db.js";
 import { requireAuth, requireAdmin, optionalAuth, currentOrgId } from "../middleware/auth.js";
+import { capabilitiesFor, isInstitutionType } from "../capabilities.js";
+import { normalizeScheme } from "../grading.js";
 
 const router = Router();
 
@@ -33,7 +35,7 @@ const getBranding = async (orgId) =>
     ? null
     : (
         await query(
-          "SELECT id, theme_color, icon_stored_name, icon_mime, font_family, font_size, updated_at FROM organizations WHERE id = $1",
+          "SELECT id, theme_color, icon_stored_name, icon_mime, font_family, font_size, institution_type, grading_scheme, updated_at FROM organizations WHERE id = $1",
           [orgId]
         )
       ).rows[0];
@@ -42,6 +44,13 @@ const publicBranding = (b) => ({
   theme_color: b?.theme_color || null,
   font_family: b?.font_family || null,
   font_size: b?.font_size || null,
+  // The institution profile: what kind of place this is (drives the client's
+  // vocabulary swap), the resolved capability map (drives module gating), and
+  // how grades are displayed. Signed-out visitors on an invite link get them
+  // too, so the sign-up page already speaks the right vocabulary.
+  institution_type: b?.institution_type || "school",
+  capabilities: capabilitiesFor(b?.institution_type),
+  grading_scheme: b?.grading_scheme || null,
   // Single source of truth for the displayed price — the landing and paywall
   // pages read it from here so the number never drifts between pages.
   price_usd: config.billing.priceUsd,
@@ -54,23 +63,17 @@ const publicBranding = (b) => ({
       : null,
 });
 
-// Resolve an org from an anonymous sign-up context: an invite token or an org
-// join code. Lets the (logged-out) create-account page wear the inviting org's
-// branding. Returns only branding-relevant ids — nothing sensitive.
+// Resolve an org from an anonymous sign-up context: an invite token. Lets the
+// (logged-out) create-account page wear the inviting org's branding. Returns
+// only branding-relevant ids — nothing sensitive.
 const orgIdFromQuery = async (req) => {
-  const { invite, join } = req.query;
+  const { invite } = req.query;
   if (invite) {
     const { rows } = await query(
       "SELECT organization_id FROM invites WHERE token = $1 AND used_at IS NULL AND expires_at > now()",
       [invite]
     );
     return rows[0]?.organization_id ?? null;
-  }
-  if (join) {
-    const { rows } = await query("SELECT id FROM organizations WHERE join_code = $1", [
-      String(join).toUpperCase(),
-    ]);
-    return rows[0]?.id ?? null;
   }
   return null;
 };
@@ -131,6 +134,36 @@ router.post("/", requireAuth, requireAdmin, upload.single("icon"), async (req, r
       }
       params.push(value === "" ? null : value);
       sets.push(`${field} = $${params.length}`);
+    }
+
+    const instType = req.body?.institution_type;
+    if (instType !== undefined) {
+      if (!isInstitutionType(instType)) {
+        await dropUpload();
+        return res
+          .status(400)
+          .json({ error: "institution_type must be school, college or university" });
+      }
+      params.push(instType);
+      sets.push(`institution_type = $${params.length}`);
+    }
+
+    // A preset name, a custom scheme object, or "" to reset to the points
+    // default. Stored resolved so the client never needs the preset table.
+    const scheme = req.body?.grading_scheme;
+    if (scheme !== undefined) {
+      if (scheme === "") {
+        params.push(null);
+        sets.push(`grading_scheme = $${params.length}`);
+      } else {
+        const norm = normalizeScheme(scheme);
+        if (norm.error) {
+          await dropUpload();
+          return res.status(400).json({ error: norm.error });
+        }
+        params.push(JSON.stringify(norm.scheme));
+        sets.push(`grading_scheme = $${params.length}`);
+      }
     }
 
     if (req.file) {

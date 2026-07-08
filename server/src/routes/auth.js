@@ -8,6 +8,7 @@ import { signToken, requireAuth } from "../middleware/auth.js";
 import { hasAccess } from "../middleware/subscription.js";
 import { findValidInvite, markInviteUsed } from "./invites.js";
 import { deliverPasswordReset } from "../mail.js";
+import { audit } from "../audit.js";
 
 const router = Router();
 
@@ -21,9 +22,10 @@ const authLimiter = rateLimit({
 // The user plus their organization, in the shape every auth response uses.
 async function fetchUser(id) {
   const { rows } = await query(
-    `SELECT u.id, u.name, u.email, u.role, u.settings,
-            u.subscription_status, u.subscription_ends_at, u.avatar_stored_name,
-            u.organization_id, o.name AS organization_name, o.join_code AS organization_join_code
+    `SELECT u.id, u.name, u.email, u.role, u.settings, u.avatar_stored_name, u.token_version,
+            u.organization_id, o.name AS organization_name,
+            o.subscription_status AS org_subscription_status,
+            o.subscription_ends_at AS org_subscription_ends_at
      FROM users u JOIN organizations o ON o.id = u.organization_id
      WHERE u.id = $1`,
     [id]
@@ -45,9 +47,8 @@ const publicUser = (u) => ({
   organization: {
     id: u.organization_id,
     name: u.organization_name,
-    // The join code lets anyone create a student account in the org, so only
-    // admins (who hand it out) ever see it.
-    join_code: u.role === "admin" ? u.organization_join_code : undefined,
+    subscription_status: u.org_subscription_status,
+    subscription_ends_at: u.org_subscription_ends_at,
   },
 });
 
@@ -76,9 +77,12 @@ const newJoinCode = () => crypto.randomBytes(4).toString("hex").toUpperCase();
 async function createOrgWithOwner({ orgName, name, email, hash }) {
   return withTransaction(async (client) => {
     const db = (text, params) => client.query(text, params);
+    // A new organization starts on a full free trial, so the admin lands
+    // straight in the product; billing lives on their admin console.
     const { rows } = await db(
-      "INSERT INTO organizations (name, join_code) VALUES ($1, $2) RETURNING id",
-      [orgName, newJoinCode()]
+      `INSERT INTO organizations (name, join_code, subscription_status, subscription_ends_at)
+       VALUES ($1, $2, 'trialing', now() + ($3 || ' days')::interval) RETURNING id`,
+      [orgName, newJoinCode(), String(config.billing.trialDays)]
     );
     const userId = await createUser(
       { name, email, hash, role: "admin", organizationId: rows[0].id },
@@ -95,7 +99,7 @@ async function createOrgWithOwner({ orgName, name, email, hash }) {
 
 router.post("/register", authLimiter, async (req, res, next) => {
   try {
-    const { name, email, password, invite, orgName, orgCode } = req.body || {};
+    const { name, email, password, invite, orgName } = req.body || {};
     if (!name || !email || !password) {
       return res.status(400).json({ error: "name, email and password are required" });
     }
@@ -104,10 +108,9 @@ router.post("/register", authLimiter, async (req, res, next) => {
     }
     const hash = await bcrypt.hash(password, 10);
 
-    // Three ways to register, and the registrant never freely picks their role:
-    //   • invite link   → the invited role (teacher/admin), in the inviter's org
-    //   • organization name → creates a new org and makes you its admin (owner)
-    //   • organization code → joins an existing org as a student
+    // Two ways to register, and the registrant never freely picks their role:
+    //   • invite link       → the invited role (student/teacher), in the inviter's org
+    //   • organization name  → creates a new org and makes you its admin (owner)
     let userId;
     if (invite) {
       const inviteRow = await findValidInvite(invite);
@@ -132,23 +135,17 @@ router.post("/register", authLimiter, async (req, res, next) => {
         if (err.code === "EMAIL_TAKEN") return res.status(409).json({ error: err.message });
         throw err;
       }
-    } else if (orgCode?.trim()) {
-      const { rows } = await query("SELECT id FROM organizations WHERE join_code = $1", [
-        orgCode.trim().toUpperCase(),
-      ]);
-      if (!rows.length) {
-        return res.status(400).json({ error: "No organization has that code" });
-      }
-      userId = await createUser({ name, email, hash, role: "student", organizationId: rows[0].id });
-      if (!userId) {
-        return res.status(409).json({ error: "An account with that email already exists" });
-      }
     } else {
       return res.status(400).json({
-        error: "Provide an organization code to join, or an organization name to create one.",
+        error: "Provide an invite link, or an organization name to create a new organization.",
       });
     }
 
+    const created = await fetchUser(userId);
+    audit(req, orgName?.trim() ? "org.create" : "user.register", {
+      user: created,
+      details: { role: created.role, ...(orgName?.trim() ? { org_name: orgName.trim() } : {}) },
+    });
     await respondWithUser(res, userId, 201);
   } catch (err) {
     next(err);
@@ -162,12 +159,27 @@ router.post("/login", authLimiter, async (req, res, next) => {
       return res.status(400).json({ error: "email and password are required" });
     }
     const { rows } = await query(
-      "SELECT id, password_hash FROM users WHERE email = lower($1)",
+      "SELECT id, name, organization_id, password_hash, suspended_at FROM users WHERE email = lower($1)",
       [email.trim()]
     );
     const row = rows[0];
     const ok = row && (await bcrypt.compare(password, row.password_hash));
-    if (!ok) return res.status(401).json({ error: "Invalid email or password" });
+    if (!ok) {
+      // Failed attempts are auditable (when the email maps to a real account)
+      // so an admin can spot someone hammering a user's password.
+      if (row) {
+        audit(req, "auth.login_failed", {
+          user: { id: row.id, name: row.name, organization_id: row.organization_id },
+        });
+      }
+      return res.status(401).json({ error: "Invalid email or password" });
+    }
+    if (row.suspended_at) {
+      return res.status(403).json({ error: "This account has been suspended by your administrator" });
+    }
+    audit(req, "auth.login", {
+      user: { id: row.id, name: row.name, organization_id: row.organization_id },
+    });
     await respondWithUser(res, row.id);
   } catch (err) {
     next(err);
@@ -220,10 +232,14 @@ router.post("/reset", authLimiter, async (req, res, next) => {
       return res.status(400).json({ error: "This reset link is invalid or has expired" });
     }
     const hash = await bcrypt.hash(password, 10);
-    await query("UPDATE users SET password_hash = $1 WHERE id = $2", [
-      hash,
-      consumed.rows[0].user_id,
-    ]);
+    // Bumping token_version signs out every existing session — whoever holds a
+    // stolen token loses it the moment the real owner resets the password.
+    await query(
+      "UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2",
+      [hash, consumed.rows[0].user_id]
+    );
+    const resetUser = await fetchUser(consumed.rows[0].user_id);
+    audit(req, "auth.password_reset", { user: resetUser });
     await respondWithUser(res, consumed.rows[0].user_id);
   } catch (err) {
     next(err);
@@ -244,7 +260,25 @@ router.post("/change-password", requireAuth, async (req, res, next) => {
     const ok = rows.length && (await bcrypt.compare(current_password, rows[0].password_hash));
     if (!ok) return res.status(401).json({ error: "Current password is incorrect" });
     const hash = await bcrypt.hash(new_password, 10);
-    await query("UPDATE users SET password_hash = $1 WHERE id = $2", [hash, req.user.id]);
+    // Bump token_version to revoke all sessions, then hand this one a fresh
+    // token so the user who made the change stays signed in.
+    await query(
+      "UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2",
+      [hash, req.user.id]
+    );
+    audit(req, "auth.password_change");
+    await respondWithUser(res, req.user.id);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// "Log out everywhere": bump token_version so every outstanding token for this
+// account — including the one making this request — stops working.
+router.post("/logout-all", requireAuth, async (req, res, next) => {
+  try {
+    await query("UPDATE users SET token_version = token_version + 1 WHERE id = $1", [req.user.id]);
+    audit(req, "auth.logout_all");
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -262,7 +296,7 @@ router.get("/me", requireAuth, async (req, res, next) => {
   }
 });
 
-const SETTING_KEYS = ["language"];
+const SETTING_KEYS = ["language", "theme"];
 
 router.patch("/settings", requireAuth, async (req, res, next) => {
   try {

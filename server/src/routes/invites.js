@@ -1,7 +1,10 @@
 import { Router } from "express";
 import crypto from "node:crypto";
+import config, { smtpEnabled } from "../config.js";
 import { query } from "../db.js";
 import { requireAuth, requireAdmin } from "../middleware/auth.js";
+import { deliverInvite } from "../mail.js";
+import { audit } from "../audit.js";
 
 const router = Router();
 
@@ -76,7 +79,28 @@ router.post("/", requireAuth, requireAdmin, async (req, res, next) => {
        RETURNING id, token, role, expires_at`,
       [token, role, req.user.id, String(INVITE_TTL_DAYS)]
     );
-    res.status(201).json({ invite: rows[0] });
+    audit(req, "invite.create", {
+      entityType: "invite",
+      entityId: rows[0].id,
+      details: { role },
+    });
+    // Optionally deliver the link by email (needs SMTP; otherwise the admin
+    // copies the link from the UI as before).
+    const email = String(req.body?.email || "").trim();
+    let emailed = false;
+    if (email && smtpEnabled()) {
+      const org = await query(
+        "SELECT name FROM organizations WHERE id = (SELECT organization_id FROM users WHERE id = $1)",
+        [req.user.id]
+      );
+      await deliverInvite(email, {
+        link: `${config.clientOrigin}/register?invite=${rows[0].token}`,
+        role,
+        orgName: org.rows[0]?.name || "your school",
+      });
+      emailed = true;
+    }
+    res.status(201).json({ invite: rows[0], emailed });
   } catch (err) {
     next(err);
   }
@@ -106,6 +130,7 @@ router.delete("/:id", requireAuth, requireAdmin, async (req, res, next) => {
          AND organization_id = (SELECT organization_id FROM users WHERE id = $2)`,
       [Number(req.params.id), req.user.id]
     );
+    audit(req, "invite.revoke", { entityType: "invite", entityId: Number(req.params.id) });
     res.json({ deleted: true });
   } catch (err) {
     next(err);

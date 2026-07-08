@@ -36,6 +36,10 @@ export const dict = {
     notifications: "Notifications",
     no_notifications: "No notifications yet.",
     language: "Language",
+    theme: "Theme",
+    theme_light: "Light",
+    theme_dark: "Dark",
+    theme_system: "Match device",
     done: "Done",
     branding: "School branding",
     theme_color: "Theme color (hex code)",
@@ -70,6 +74,37 @@ export const dict = {
     size_compact: "Compact",
     size_large: "Large",
 
+    // admin: institution profile
+    section_institution: "Institution",
+    inst_hint:
+      "Select your institution type. This determines the terminology everyone sees and which modules are available.",
+    inst_type: "Type",
+    inst_school: "School (K-12)",
+    inst_college: "College",
+    inst_university: "University",
+
+    // admin: grading scheme
+    section_grading: "Grading",
+    grading_hint:
+      "How grades are displayed across the platform. Grades are always recorded as points; the scheme only changes how they are shown, so you can switch at any time.",
+    grading_scheme_label: "Scheme",
+    scheme_points: "Points (default)",
+    scheme_percentage: "Percentage",
+    scheme_us_letter: "Letter grades (A–F)",
+    scheme_es_0_10: "0–10 (Spain)",
+    scheme_latam_1_10: "1–10",
+    scheme_custom: "Custom…",
+    custom_kind: "Kind",
+    custom_scale: "Numeric scale",
+    custom_letter: "Letter bands",
+    custom_min: "Min",
+    custom_max: "Max",
+    custom_pass: "Pass mark",
+    custom_decimals: "Decimals",
+    custom_bands: "Bands (one per line: “90 = A”)",
+    grading_saved: "Grading scheme saved.",
+    grading_example: "Example: {raw} shows as {display}",
+
     // login
     tagline: "Next generation cognitive workspace",
     name: "Name",
@@ -78,15 +113,11 @@ export const dict = {
     password: "Password",
     log_in: "Log in",
     create_account: "Create account",
-    create_org_btn: "Create organization",
+    create_org_btn: "Create account",
     switch_to_register: "New here? Create an account",
     switch_to_login: "Already have an account? Log in",
-    org_name: "Organization name",
-    org_code: "Organization code",
-    org_code_ph: "The code your school gave you",
-    switch_to_join_org: "Have a code? Join an existing organization",
-    switch_to_create_org: "Setting up a new school? Create an organization",
-    invited_to_org: "You're joining {org} as a {role}.",
+    org_name: "Institution Name name",
+    invited_to_org: "You're joining  as a {role}.",
 
     // password recovery
     forgot_password: "Forgot password?",
@@ -140,6 +171,7 @@ export const dict = {
 
     // course
     all_courses: "← All courses",
+    back_to_admin: "← Admin",
     join_code: "Join code:",
     tab_assignments: "Assignments",
     tab_files: "Files",
@@ -296,15 +328,15 @@ export const dict = {
     file_deleted: "File deleted.",
     invited_as: "You're joining as a {role}.",
     invite_invalid: "This invite link is invalid or has expired.",
-    section_org: "Organization",
+    section_org: "Institution",
     org_hint:
-      "Your organization and the code students use to sign up. Share the sign-up link with students to onboard them.",
+      "Your Institution and the code students use to sign up. Share the sign-up link with students to onboard them.",
     org_name_label: "Name",
     org_join_code: "Student sign-up code",
     copy_signup_link: "Copy sign-up link",
     section_invites: "Invite",
     invites_hint:
-      "Generate a one-time link to invite a student or teacher. Whoever opens it creates an account in your organization with that role; links expire in 7 days.",
+      "Generate a one time link to invite a student or teacher. Whoever opens it creates an account in your organization with that role; links expire in 7 days.",
     generate_invite: "Generate invite link",
     invite_role: "Role",
     invite_active: "Already active — revoke it to make a new one.",
@@ -344,7 +376,8 @@ export const dict = {
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
     pricing_title: "Simple pricing",
-    per_month: "/per student",
+    per_month: "/student per month",
+    billed_to_org: "Billed to your institution.",
     plan_feat1: "Unlimited courses and students",
     plan_feat2: "Assignments, tests, grading and files",
     plan_feat3: "AI assistant included",
@@ -360,6 +393,76 @@ export const dict = {
     paywall_demo_note: "Payments are not configured on this server — subscribing activates a free 30-day demo pass.",
     paywall_success: "Payment received — activating your subscription…",
     paywall_switch: "Not {name}? Log out",
+    paywall_admin_sub: "Activate Desk for {org} — one subscription for your whole school, billed per student seat.",
+    paywall_member_title: "Desk is provided by your school",
+    paywall_member_sub: "{org} offers Desk as part of its services.",
+    paywall_member_note:
+      "Your organization's subscription isn't active right now. Ask your school's administrator to activate it — there is nothing for you to pay here.",
+
+    // admin billing console
+    section_billing: "Billing",
+    billing_hint: "Desk bills your institution $8 per student per month. ",
+    billing_seats: "{n} student seats",
+    sub_trial_until: "Free trial until {date}",
+    sub_expired: "Subscription expired — the platform is locked for your members until it's renewed.",
+    sub_renew: "Activate subscription",
+    sync_seats: "Sync seats",
+    seats_synced: "Seat count updated.",
+    cancel_org_note: "Cancel your organization's subscription.",
+
+    // assistant in-app confirmations
+    confirm_grade_title: "Save grade",
+    confirm_grade_msg: "Give {name} {grade}/{points} on “{assignment}”?",
+    grade_saved: "Grade saved.",
+    publish_title: "Publish test",
+    confirm_publish_msg: "Publish “{name}”? Students will see it and can take it.",
+    test_published: "Test published.",
+    unpublish_title: "Unpublish test",
+    confirm_unpublish_msg: "Hide “{name}” from students?",
+    test_unpublished: "Test unpublished.",
+    reopen_title: "Reopen test",
+    confirm_reopen_msg:
+      "Reopen “{name}”? This permanently discards every student's submission and grade for this test.",
+    test_reopened: "Test reopened for editing.",
+    confirm_announce_title: "Post announcement",
+    confirm_announce_msg:
+      "Post “{name}” to {course}? Every student in the course will see it and be notified.",
+    announcement_posted: "Announcement posted.",
+    confirm_create_assignment_title: "Create assignment",
+    confirm_create_assignment_msg: "Create the {type} “{name}” in {course}?",
+    assignment_created: "Assignment created.",
+
+    // admin: people & activity
+    section_users: "Users",
+    users_hint:
+      "Users of the platform in your institution. Suspending removes access immediately but keeps all coursework; deleting erases the account permanently.",
+    you_marker: "(you)",
+    status_active: "Active",
+    status_suspended: "Suspended",
+    suspend: "Suspend",
+    restore: "Restore",
+    reset_password_btn: "Reset password",
+    delete_user_btn: "Delete",
+    confirm_delete_user_title: "Delete user",
+    confirm_delete_user_msg:
+      "Permanently delete {name}'s account? Their enrollments, submissions and grades are erased. Suspend instead to keep them.",
+    reset_link_for: "Password reset link for {name} (valid 1 hour):",
+    reset_link_emailed: "The link was also emailed to them.",
+    invite_email_optional: "Email the link to… (optional)",
+    invite_emailed: "Invite emailed.",
+    section_audit: "Activity log",
+    audit_hint:
+      "Platform activity log for your institution: sign-ins, grades, posts, deletions, billing, and AI assistant actions.",
+    audit_empty: "No activity recorded yet.",
+    audit_view: "View activity log",
+    audit_back: "← Back to admin",
+    load_more: "Load more",
+    storage_usage: "Storage: {used} of {quota} used.",
+
+    // profile security
+    logout_everywhere: "Log out everywhere",
+    logout_everywhere_hint:
+      "Signs your account out of every device and browser where it's open, including this one.",
   },
 
   es: {
@@ -375,6 +478,10 @@ export const dict = {
     notifications: "Notificaciones",
     no_notifications: "No hay notificaciones.",
     language: "Idioma",
+    theme: "Tema",
+    theme_light: "Claro",
+    theme_dark: "Oscuro",
+    theme_system: "Según el dispositivo",
     done: "Listo",
     branding: "Imagen institucional",
     theme_color: "Color del tema (código hex)",
@@ -408,6 +515,37 @@ export const dict = {
     size_compact: "Compacta",
     size_large: "Grande",
 
+    // admin: perfil de la institución
+    section_institution: "Institución",
+    inst_hint:
+      "Seleccione el tipo de institución. Esto determina la terminología que verán todos y los módulos disponibles.",
+    inst_type: "Tipo",
+    inst_school: "Escuela / colegio (K-12)",
+    inst_college: "Instituto superior",
+    inst_university: "Universidad",
+
+    // admin: esquema de calificación
+    section_grading: "Calificaciones",
+    grading_hint:
+      "Cómo se muestran las calificaciones en toda la plataforma. Las notas siempre se guardan como puntos; el esquema solo cambia cómo se muestran, así que puedes cambiarlo en cualquier momento.",
+    grading_scheme_label: "Esquema",
+    scheme_points: "Puntos (predeterminado)",
+    scheme_percentage: "Porcentaje",
+    scheme_us_letter: "Letras (A–F)",
+    scheme_es_0_10: "0–10 (España)",
+    scheme_latam_1_10: "1–10",
+    scheme_custom: "Personalizado…",
+    custom_kind: "Tipo",
+    custom_scale: "Escala numérica",
+    custom_letter: "Bandas de letras",
+    custom_min: "Mín",
+    custom_max: "Máx",
+    custom_pass: "Nota de aprobación",
+    custom_decimals: "Decimales",
+    custom_bands: "Bandas (una por línea: «90 = A»)",
+    grading_saved: "Esquema de calificación guardado.",
+    grading_example: "Ejemplo: {raw} se muestra como {display}",
+
     tagline: "Entorno de trabajo cognitivo de ultima generación",
     name: "Nombre",
     i_am_a: "Soy…",
@@ -419,10 +557,6 @@ export const dict = {
     switch_to_register: "¿Eres nuevo? Crea una cuenta",
     switch_to_login: "¿Ya tienes cuenta? Inicia sesión",
     org_name: "Nombre de la organización",
-    org_code: "Código de la organización",
-    org_code_ph: "El código que te dio tu institución",
-    switch_to_join_org: "¿Tienes un código? Únete a una organización",
-    switch_to_create_org: "¿Creas una institución nueva? Crea una organización",
     invited_to_org: "Te unes a {org} como {role}.",
 
     // password recovery
@@ -475,6 +609,7 @@ export const dict = {
     teacher_label: "Profesor",
 
     all_courses: "← Todos los cursos",
+    back_to_admin: "← Administración",
     join_code: "Código de acceso:",
     tab_assignments: "Trabajos",
     tab_files: "Archivos",
@@ -628,7 +763,7 @@ export const dict = {
     delete_file: "Eliminar archivo",
     assignment_deleted: "Tarea eliminada.",
     file_deleted: "Archivo eliminado.",
-    invited_as: "Te unes como {role}.",
+    invited_as: "Te estas uniendo como {role}.",
     invite_invalid: "Este enlace de invitación no es válido o ha caducado.",
     section_org: "Organización",
     org_hint:
@@ -675,7 +810,8 @@ export const dict = {
     feat3_body:
       "Sin manuales ni menús que memorizar. Habla con tu asistente y concentrate en enseñar y aprender.",
     pricing_title: "Precio simple",
-    per_month: "/por estudiante",
+    per_month: "/estudiante al mes",
+    billed_to_org: "Se factura a su institución.",
     plan_feat1: "Cursos y estudiantes ilimitados",
     plan_feat2: "Trabajos, exámenes, calificaciones y archivos",
     plan_feat3: "Asistente de IA incluido",
@@ -688,8 +824,117 @@ export const dict = {
     redirecting: "Redirigiendo al pago…",
     activating: "Activando…",
     paywall_demo_note:
-      "Los pagos no están configurados en este servidor — al suscribirte se activa un pase de demostración gratuito de 30 días.",
+      "Los pagos no están configurados en este servidor al suscribirse se activa un pase de demostración gratuito de 30 días.",
     paywall_success: "Pago recibido — activando tu suscripción…",
     paywall_switch: "¿No eres {name}? Cerrar sesión",
+    paywall_admin_sub: "Activa Desk para {org} — una sola suscripción para toda tu escuela, facturada por estudiante.",
+    paywall_member_title: "Desk lo ofrece tu escuela",
+    paywall_member_sub: "{org} ofrece Desk como parte de sus servicios.",
+    paywall_member_note:
+      "La suscripción de tu organización no está activa en este momento. Pide al administrador de tu escuela que la active — tú no tienes que pagar nada aquí.",
+
+    // consola de facturación del admin
+    section_billing: "Facturación",
+    billing_hint: "Desk factura a  su institución {price} por estudiante al mes.",
+    billing_seats: "{n} asientos de estudiante",
+    sub_trial_until: "Prueba gratuita hasta el {date}",
+    sub_expired: "Suscripción vencida — la plataforma está bloqueada para tus miembros hasta renovarla.",
+    sub_renew: "Activar suscripción",
+    sync_seats: "Sincronizar asientos",
+    seats_synced: "Número de asientos actualizado.",
+    cancel_org_note: "Cancelar la suscripción de tu organización.",
+
+    // confirmaciones en la app del asistente
+    confirm_grade_title: "Guardar calificación",
+    confirm_grade_msg: "¿Dar a {name} {grade}/{points} en “{assignment}”?",
+    grade_saved: "Calificación guardada.",
+    publish_title: "Publicar examen",
+    confirm_publish_msg: "¿Publicar “{name}”? Los estudiantes podrán verlo y realizarlo.",
+    test_published: "Examen publicado.",
+    unpublish_title: "Ocultar examen",
+    confirm_unpublish_msg: "¿Ocultar “{name}” a los estudiantes?",
+    test_unpublished: "Examen oculto.",
+    reopen_title: "Reabrir examen",
+    confirm_reopen_msg:
+      "¿Reabrir “{name}”? Esto descarta permanentemente las entregas y calificaciones de todos los estudiantes en este examen.",
+    test_reopened: "Examen reabierto para edición.",
+    confirm_announce_title: "Publicar anuncio",
+    confirm_announce_msg:
+      "¿Publicar “{name}” en {course}? Todos los estudiantes del curso lo verán y recibirán una notificación.",
+    announcement_posted: "Anuncio publicado.",
+    confirm_create_assignment_title: "Crear tarea",
+    confirm_create_assignment_msg: "¿Crear la {type} “{name}” en {course}?",
+    assignment_created: "Tarea creada.",
+
+    // admin: personas y actividad
+    section_users: "Usuarios",
+    users_hint:
+      "Usuarios de la plataforma en tu institución. Suspender retira el acceso de inmediato pero conserva el trabajo académico; eliminar borra la cuenta permanentemente.",
+    you_marker: "(tú)",
+    status_active: "Activo",
+    status_suspended: "Suspendido",
+    suspend: "Suspender",
+    restore: "Restaurar",
+    reset_password_btn: "Restablecer contraseña",
+    delete_user_btn: "Eliminar",
+    confirm_delete_user_title: "Eliminar usuario",
+    confirm_delete_user_msg:
+      "¿Eliminar permanentemente la cuenta de {name}? Sus inscripciones, entregas y calificaciones se borrarán. Suspende en su lugar para conservarlas.",
+    reset_link_for: "Enlace de restablecimiento para {name} (válido 1 hora):",
+    reset_link_emailed: "El enlace también se envió por correo.",
+    invite_email_optional: "Enviar el enlace a… (opcional)",
+    invite_emailed: "Invitación enviada por correo.",
+    section_audit: "Registro de actividad",
+    audit_hint:
+      "Registro de actividad en la plataforma de tu institución: inicios de sesión, calificaciones, publicaciones, eliminaciones, facturación y acciones del asistente.",
+    audit_empty: "Aún no hay actividad registrada.",
+    audit_view: "Ver registro de actividad",
+    audit_back: "← Volver a administración",
+    load_more: "Cargar más",
+    storage_usage: "Almacenamiento: {used} de {quota} en uso.",
+
+    // seguridad del perfil
+    logout_everywhere: "Cerrar sesión en todas partes",
+    logout_everywhere_hint:
+      "Cierra la sesión de tu cuenta en todos los dispositivos y navegadores donde esté abierta, incluido este.",
   },
 };
+
+// Institution-type vocabulary overlay, layered onto the dictionaries by t():
+// vocab[institution_type][lang][key] wins over dict[lang][key]. The school
+// wording is the dict default; colleges and universities share the higher-ed
+// overrides below. Only keys that actually differ belong here.
+const higherEd = {
+  en: {
+    teacher: "Professor",
+    teacher_label: "Professor",
+    course_code: "Course code (ask your professor)",
+    billed_to_org: "Billed to your institution.",
+    billing_hint:
+      "Desk bills your institution $8 per student per month.",
+    paywall_admin_sub:
+      "Activate Desk for {org} — one subscription for your whole institution, billed per student seat.",
+    paywall_member_title: "Desk is provided by your institution",
+    paywall_member_note:
+      "Your institution's subscription isn't active right now. Ask your administrator to activate it — there is nothing for you to pay here.",
+    school_icon: "Institution icon",
+    tab_people: "Course members",
+  },
+  es: {
+    teacher: "Docente",
+    teacher_label: "Docente",
+    course_code: "Código del curso (pídeselo a tu docente)",
+    billed_to_org: "Se factura a tu institución.",
+    billing_hint:
+      "Desk se factura a tu institución a {price} por estudiante al mes. Docentes y administradores no pagan.",
+    paywall_admin_sub:
+      "Activa Desk para {org} — una sola suscripción para toda tu institución, facturada por estudiante.",
+    paywall_member_title: "Desk lo ofrece tu institución",
+    paywall_member_note:
+      "La suscripción de tu institución no está activa en este momento. Pide a tu administrador que la active — tú no tienes que pagar nada aquí.",
+    school_icon: "Icono de la institución",
+    tab_people: "Integrantes del curso",
+  },
+};
+
+export const vocab = { college: higherEd, university: higherEd };

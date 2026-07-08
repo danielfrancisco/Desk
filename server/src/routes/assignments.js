@@ -8,9 +8,15 @@ import {
 } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
 import { reindexAssignment, removeDocument } from "../search.js";
+import { audit } from "../audit.js";
 
 const router = Router();
 router.use(requireAuth);
+
+// A non-numeric id can't exist — 404 it before it reaches a query as NaN.
+router.param("id", (req, res, next, value) =>
+  Number.isInteger(Number(value)) ? next() : res.status(404).json({ error: "Assignment not found" })
+);
 
 const ASSIGNMENT_TYPES = ["homework", "test", "activity"];
 
@@ -136,6 +142,11 @@ courseAssignments.post("/", async (req, res, next) => {
         link: `/assignments/${assignment.id}`,
       });
     }
+    audit(req, "assignment.create", {
+      entityType: "assignment",
+      entityId: assignment.id,
+      details: { title: assignment.title, type: assignmentType, course_id: req.courseId },
+    });
     res.status(201).json({ assignment: { ...assignment, files: await assignmentFiles(assignment.id) } });
   } catch (err) {
     next(err);
@@ -152,6 +163,11 @@ router.get("/:id", async (req, res, next) => {
       return res.status(404).json({ error: "Assignment not found" });
     }
     const teacher = await isCourseTeacher(req.user.id, assignment.course_id);
+    // An unpublished test doesn't exist as far as students are concerned — the
+    // list already hides it, and probing by id must not reveal its questions.
+    if (!teacher && assignment.type === "test" && !assignment.published) {
+      return res.status(404).json({ error: "Assignment not found" });
+    }
     let submission = null;
     if (!teacher) {
       const sub = await query(
@@ -191,6 +207,11 @@ router.delete("/:id", async (req, res, next) => {
     }
     await query("DELETE FROM assignments WHERE id = $1", [id]);
     await removeDocument("assignment", id);
+    audit(req, "assignment.delete", {
+      entityType: "assignment",
+      entityId: id,
+      details: { title: assignment.title, course_id: assignment.course_id },
+    });
     res.json({ deleted: true });
   } catch (err) {
     next(err);
@@ -390,6 +411,11 @@ router.patch("/:id/publish", async (req, res, next) => {
       }
     }
     await query("UPDATE assignments SET published = $1 WHERE id = $2", [published, id]);
+    audit(req, published ? "assignment.publish" : "assignment.unpublish", {
+      entityType: "assignment",
+      entityId: id,
+      details: { title: assignment.title, course_id: assignment.course_id },
+    });
     if (published) {
       await notifyUsers(await courseStudentIds(assignment.course_id), {
         courseId: assignment.course_id,
@@ -414,8 +440,13 @@ router.post("/:id/reopen", async (req, res, next) => {
     if (!assignment || !(await isCourseTeacher(req.user.id, assignment.course_id))) {
       return res.status(404).json({ error: "Assignment not found" });
     }
-    await query("DELETE FROM submissions WHERE assignment_id = $1", [id]);
+    const wiped = await query("DELETE FROM submissions WHERE assignment_id = $1", [id]);
     await query("UPDATE assignments SET published = false WHERE id = $1", [id]);
+    audit(req, "assignment.reopen", {
+      entityType: "assignment",
+      entityId: id,
+      details: { title: assignment.title, discarded_submissions: wiped.rowCount },
+    });
     res.json({ reopened: true });
   } catch (err) {
     next(err);

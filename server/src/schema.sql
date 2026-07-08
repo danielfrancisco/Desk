@@ -252,7 +252,7 @@ CREATE INDEX IF NOT EXISTS idx_search_documents_course ON search_documents(cours
 CREATE TABLE IF NOT EXISTS organizations (
   id               SERIAL PRIMARY KEY,
   name             TEXT NOT NULL,
-  join_code        TEXT NOT NULL UNIQUE,   -- students self-register with this
+  join_code        TEXT NOT NULL UNIQUE,   -- legacy per-org code; onboarding is via invites now
   theme_color      TEXT,
   icon_stored_name TEXT,
   icon_mime        TEXT,
@@ -288,3 +288,59 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
 -- sensitive); the initials avatar is the fallback when unset.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_stored_name TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_mime TEXT;
+
+-- Billing lives on the organization: the school/college is the customer and
+-- pays per student seat; students/parents never pay Desk directly. The old
+-- per-user subscription_* columns are vestigial (kept so in-place upgrades
+-- don't break) and are no longer read.
+-- subscription_ends_at is the single source of access truth: access is granted
+-- strictly until that timestamp (extended by trial, demo pass, or each paid
+-- Stripe invoice) — never open-ended, so a missed webhook fails closed.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS subscription_ends_at TIMESTAMPTZ;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_orgs_stripe_sub ON organizations(stripe_subscription_id);
+
+-- Session revocation: the JWT carries the token_version it was minted with, and
+-- requireAuth rejects tokens whose version no longer matches. Bumping the
+-- version (password change/reset, "log out everywhere") invalidates every
+-- outstanding token for that user at once.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+
+-- Admin user management: a suspended user keeps their data but can't sign in
+-- (and their existing sessions die on the next request). Preferred over
+-- deletion, which cascades away coursework.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+
+-- Org-scoped audit trail: who did what, when, to which record. Rows are written
+-- fire-and-forget from the request path (a failed audit write never fails the
+-- action) and read only by that org's admins. user_id survives user deletion so
+-- history stays intact; `details` holds action-specific context (never secrets).
+CREATE TABLE IF NOT EXISTS audit_log (
+  id              BIGSERIAL PRIMARY KEY,
+  organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id         INTEGER,
+  user_name       TEXT,
+  action          TEXT NOT NULL,
+  entity_type     TEXT,
+  entity_id       INTEGER,
+  details         JSONB NOT NULL DEFAULT '{}',
+  ip              TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_org_time ON audit_log(organization_id, created_at DESC);
+
+-- ===========================================================================
+-- Institution profile foundation.
+-- institution_type drives the capability map (capabilities.js) — which modules
+-- exist for this org — and the client's vocabulary swap (teacher vs professor).
+-- grading_scheme is a pure DISPLAY/normalization layer over raw points
+-- (assignments.points, submissions.grade stay the stored truth), so adding or
+-- switching schemes never migrates data. NULL means the points default.
+-- ===========================================================================
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS institution_type TEXT NOT NULL DEFAULT 'school';
+ALTER TABLE organizations DROP CONSTRAINT IF EXISTS organizations_institution_type_check;
+ALTER TABLE organizations ADD CONSTRAINT organizations_institution_type_check
+  CHECK (institution_type IN ('school', 'college', 'university'));
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS grading_scheme JSONB;

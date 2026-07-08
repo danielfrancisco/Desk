@@ -3,9 +3,15 @@ import { query } from "../db.js";
 import { requireAuth, requireTeacher } from "../middleware/auth.js";
 import { canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
 import { notifyUsers, courseTeacherId } from "./notifications.js";
+import { audit } from "../audit.js";
 
 const router = Router();
 router.use(requireAuth);
+
+// A non-numeric id can't exist — 404 it before it reaches a query as NaN.
+router.param("id", (req, res, next, value) =>
+  Number.isInteger(Number(value)) ? next() : res.status(404).json({ error: "Submission not found" })
+);
 
 async function getAssignment(id) {
   const { rows } = await query("SELECT * FROM assignments WHERE id = $1", [id]);
@@ -161,6 +167,17 @@ router.patch("/:id/grade", requireTeacher, async (req, res, next) => {
        WHERE id = $5 RETURNING *`,
       [grade, req.body?.feedback?.trim() || null, marks, scores, id]
     );
+    audit(req, "submission.grade", {
+      entityType: "submission",
+      entityId: id,
+      details: {
+        assignment_id: submission.assignment_id,
+        student_id: submission.student_id,
+        grade,
+        points: submission.points,
+        previous_grade: submission.grade,
+      },
+    });
     res.json({ submission: updated.rows[0] });
   } catch (err) {
     next(err);

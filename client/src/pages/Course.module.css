@@ -10,7 +10,7 @@
 }
 
 .code {
-  background: #eef1ff;
+  background: var(--primary-soft);
   border: 1px dashed var(--primary);
   border-radius: var(--radius);
   display: inline-block;
@@ -23,6 +23,12 @@
   gap: 0.25rem;
   border-bottom: 1px solid var(--border);
   margin: 1rem 0 1.25rem;
+  /* All five tabs don't fit a phone width — let the row scroll sideways. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab,
@@ -33,6 +39,8 @@
   padding: 0.5rem 0.9rem;
   color: var(--text-muted);
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tabActive {
@@ -91,7 +99,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgba(20, 26, 51, 0.15);
+  box-shadow: var(--shadow-lg);
   padding: 0.3rem;
   z-index: 50;
   display: flex;
@@ -254,19 +262,19 @@
   border-radius: 999px;
 }
 .homework {
-  background: #e8f0fe;
+  background: var(--info-soft);
   color: var(--primary);
 }
 .test {
-  background: #fdecec;
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .activity {
-  background: #e6f6ee;
+  background: var(--success-soft);
   color: var(--success);
 }
 .teacherBadge {
-  background: #eef1ff;
+  background: var(--primary-soft);
   color: var(--primary);
 }
 

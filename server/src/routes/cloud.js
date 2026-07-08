@@ -4,6 +4,7 @@ import config, { googleDriveEnabled } from "../config.js";
 import { query } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireSubscription } from "../middleware/subscription.js";
+import { encryptSecret, decryptSecret, isEncrypted } from "../secrets.js";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
@@ -25,6 +26,8 @@ function ensureEnabled(res) {
 }
 
 // Loads the user's Google account, refreshing the access token if near expiry.
+// Tokens live encrypted in the database (secrets.js); everything this returns
+// carries the decrypted, usable values.
 async function getGoogleAccount(userId) {
   const { rows } = await query(
     "SELECT * FROM cloud_accounts WHERE user_id = $1 AND provider = 'google'",
@@ -32,6 +35,22 @@ async function getGoogleAccount(userId) {
   );
   const account = rows[0];
   if (!account) return null;
+
+  const wasPlaintext = !isEncrypted(account.access_token);
+  account.access_token = decryptSecret(account.access_token);
+  account.refresh_token = decryptSecret(account.refresh_token);
+  // Undecryptable (encryption key rotated) → behave as not connected; the
+  // user reconnects and fresh tokens are stored under the current key.
+  if (account.access_token == null && account.refresh_token == null) return null;
+
+  // One-time upgrade: re-store legacy plaintext rows encrypted.
+  if (wasPlaintext && account.access_token) {
+    await query("UPDATE cloud_accounts SET access_token = $1, refresh_token = $2 WHERE id = $3", [
+      encryptSecret(account.access_token),
+      account.refresh_token ? encryptSecret(account.refresh_token) : null,
+      account.id,
+    ]);
+  }
 
   const fresh = account.expires_at && new Date(account.expires_at).getTime() > Date.now() + 60_000;
   if (fresh || !account.refresh_token) return account;
@@ -49,12 +68,13 @@ async function getGoogleAccount(userId) {
   if (!resp.ok) throw new Error("Failed to refresh Google token");
   const tok = await resp.json();
   const expiresAt = new Date(Date.now() + (tok.expires_in || 3600) * 1000);
-  const updated = await query(
-    `UPDATE cloud_accounts SET access_token = $1, expires_at = $2, updated_at = now()
-     WHERE id = $3 RETURNING *`,
-    [tok.access_token, expiresAt, account.id]
+  await query(
+    `UPDATE cloud_accounts SET access_token = $1, expires_at = $2, updated_at = now() WHERE id = $3`,
+    [encryptSecret(tok.access_token), expiresAt, account.id]
   );
-  return updated.rows[0];
+  account.access_token = tok.access_token;
+  account.expires_at = expiresAt;
+  return account;
 }
 
 // --- status: which providers are configured / connected for this user ---
@@ -149,7 +169,7 @@ router.get("/google/callback", async (req, res, next) => {
                      refresh_token = COALESCE(EXCLUDED.refresh_token, cloud_accounts.refresh_token),
                      expires_at    = EXCLUDED.expires_at,
                      updated_at    = now()`,
-      [payload.uid, email, tok.access_token, tok.refresh_token || null, expiresAt]
+      [payload.uid, email, encryptSecret(tok.access_token), tok.refresh_token ? encryptSecret(tok.refresh_token) : null, expiresAt]
     );
     // Send the user back where they started the connect from (e.g. the course's
     // Files tab), re-validating the path since state, though signed, came from us.

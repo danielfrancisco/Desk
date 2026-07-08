@@ -10,6 +10,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
 import { reindexFile, removeDocument } from "../search.js";
+import { audit } from "../audit.js";
 
 const uploadDir = resolve(config.uploadDir);
 mkdirSync(uploadDir, { recursive: true });
@@ -27,6 +28,34 @@ const upload = multer({
   // store as opaque blobs. Generous limit to fit slide decks and media.
   limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB
 });
+
+// Combined bytes of an organization's stored course files — the number the
+// per-org quota is enforced against (link resources are size 0).
+export async function orgStorageUsage(orgId) {
+  const { rows } = await query(
+    `SELECT COALESCE(SUM(f.size_bytes), 0)::bigint AS used
+     FROM files f JOIN courses c ON c.id = f.course_id
+     WHERE c.organization_id = $1`,
+    [orgId]
+  );
+  return Number(rows[0].used);
+}
+
+// Refuses the upload (and removes the already-written temp blob) when it would
+// push the org past its storage quota. One tenant can't fill the disk.
+async function enforceQuota(req, res) {
+  const quotaBytes = config.storage.orgQuotaMb * 1024 * 1024;
+  const { rows } = await query("SELECT organization_id FROM courses WHERE id = $1", [req.courseId]);
+  const used = await orgStorageUsage(rows[0]?.organization_id);
+  if (used + req.file.size > quotaBytes) {
+    await unlink(req.file.path).catch(() => {});
+    res.status(413).json({
+      error: `Storage limit reached (${config.storage.orgQuotaMb} MB per organization) — delete unused files or contact support`,
+    });
+    return false;
+  }
+  return true;
+}
 
 const router = Router();
 router.use(requireAuth);
@@ -81,9 +110,11 @@ courseFiles.post("/", upload.single("file"), async (req, res, next) => {
         mt === "application/vnd.ms-powerpoint";
       const okExt = /\.(png|jpe?g|gif|webp|svg|bmp|pdf|ppt|pptx|key|odp)$/i.test(req.file.originalname || "");
       if (!okMime && !okExt) {
+        await unlink(req.file.path).catch(() => {});
         return res.status(400).json({ error: "Only images and presentation slides can be uploaded here" });
       }
     }
+    if (!(await enforceQuota(req, res))) return;
     const { rows } = await query(
       `INSERT INTO files (course_id, uploader_id, original_name, stored_name, mime_type, size_bytes, description, kind)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -113,6 +144,11 @@ courseFiles.post("/", upload.single("file"), async (req, res, next) => {
     }
     // Extract + index the contents in the background (don't block the upload).
     reindexFile(rows[0].id).catch(() => {});
+    audit(req, "file.upload", {
+      entityType: "file",
+      entityId: rows[0].id,
+      details: { name: rows[0].original_name, size: req.file.size, kind, course_id: req.courseId },
+    });
     res.status(201).json({ file: rows[0] });
   } catch (err) {
     next(err);
@@ -152,12 +188,14 @@ courseFiles.post("/link", async (req, res, next) => {
   }
 });
 
+// Non-numeric ids (including traversal probes like ../../etc/passwd) resolve
+// to null and fall through to the same 404 as a missing row.
+const fileIdParam = (req) => (Number.isInteger(Number(req.params.id)) ? Number(req.params.id) : null);
+
 // --- /api/files/:id/download ---
 router.get("/:id/download", async (req, res, next) => {
   try {
-    const { rows } = await query("SELECT * FROM files WHERE id = $1", [
-      Number(req.params.id),
-    ]);
+    const { rows } = await query("SELECT * FROM files WHERE id = $1", [fileIdParam(req)]);
     const file = rows[0];
     if (!file || !(await canAccessCourse(req.user.id, file.course_id))) {
       return res.status(404).json({ error: "File not found" });
@@ -172,7 +210,7 @@ router.get("/:id/download", async (req, res, next) => {
 // --- /api/files/:id --- delete a file (course teacher or the uploader).
 router.delete("/:id", async (req, res, next) => {
   try {
-    const { rows } = await query("SELECT * FROM files WHERE id = $1", [Number(req.params.id)]);
+    const { rows } = await query("SELECT * FROM files WHERE id = $1", [fileIdParam(req)]);
     const file = rows[0];
     if (!file || !(await canAccessCourse(req.user.id, file.course_id))) {
       return res.status(404).json({ error: "File not found" });
@@ -186,6 +224,11 @@ router.delete("/:id", async (req, res, next) => {
     if (file.stored_name) {
       await unlink(join(uploadDir, basename(file.stored_name))).catch(() => {}); // best-effort
     }
+    audit(req, "file.delete", {
+      entityType: "file",
+      entityId: file.id,
+      details: { name: file.original_name, course_id: file.course_id },
+    });
     res.json({ deleted: true });
   } catch (err) {
     next(err);
@@ -196,15 +239,17 @@ router.delete("/:id", async (req, res, next) => {
 // used by the in-app preview, which fetches it authenticated as a blob.
 router.get("/:id/raw", async (req, res, next) => {
   try {
-    const { rows } = await query("SELECT * FROM files WHERE id = $1", [
-      Number(req.params.id),
-    ]);
+    const { rows } = await query("SELECT * FROM files WHERE id = $1", [fileIdParam(req)]);
     const file = rows[0];
     if (!file || !(await canAccessCourse(req.user.id, file.course_id))) {
       return res.status(404).json({ error: "File not found" });
     }
     if (file.link_url) return res.redirect(file.link_url); // link resource, not a blob
-    res.type(file.mime_type || "application/octet-stream");
+    // Only types that are safe to render inline keep their MIME; anything
+    // else (e.g. an uploaded .html file) is served as an opaque blob so user
+    // content can never execute on our origin.
+    const INLINE_SAFE = /^(image\/|video\/|audio\/|application\/pdf$|text\/plain$)/;
+    res.type(INLINE_SAFE.test(file.mime_type || "") ? file.mime_type : "application/octet-stream");
     res.setHeader("Content-Disposition", "inline");
     res.sendFile(join(uploadDir, basename(file.stored_name)));
   } catch (err) {

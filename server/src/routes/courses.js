@@ -6,6 +6,7 @@ import config from "../config.js";
 import { query } from "../db.js";
 import { requireAuth, requireTeacher } from "../middleware/auth.js";
 import { requireCourseAccess } from "../middleware/courseAccess.js";
+import { audit } from "../audit.js";
 
 const uploadDir = resolve(config.uploadDir);
 
@@ -50,6 +51,11 @@ router.post("/", requireTeacher, async (req, res, next) => {
        RETURNING *`,
       [name.trim(), description?.trim() || "", newCourseCode(), req.user.id]
     );
+    audit(req, "course.create", {
+      entityType: "course",
+      entityId: rows[0].id,
+      details: { name: rows[0].name },
+    });
     res.status(201).json({ course: rows[0] });
   } catch (err) {
     next(err);
@@ -140,10 +146,16 @@ router.delete("/:courseId", requireCourseAccess, async (req, res, next) => {
       return res.status(403).json({ error: "Only the course teacher can delete this course" });
     }
     const files = await query("SELECT stored_name FROM files WHERE course_id = $1", [req.courseId]);
+    const named = await query("SELECT name FROM courses WHERE id = $1", [req.courseId]);
     await query("DELETE FROM courses WHERE id = $1", [req.courseId]);
     await Promise.all(
       files.rows.map((f) => unlink(join(uploadDir, basename(f.stored_name))).catch(() => {}))
     );
+    audit(req, "course.delete", {
+      entityType: "course",
+      entityId: req.courseId,
+      details: { name: named.rows[0]?.name },
+    });
     res.json({ deleted: true });
   } catch (err) {
     next(err);

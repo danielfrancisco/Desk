@@ -2,10 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "./api.js";
 import { useAuth } from "./auth.jsx";
-import { dict, detectLanguage } from "./i18n.js";
+import { dict, vocab, detectLanguage } from "./i18n.js";
 
 const STORAGE_KEY = "desk_settings";
-const DEFAULTS = { language: detectLanguage() };
+// Theme defaults to light (the only look the app had before dark mode) so a
+// deploy never flips anyone's screen; "system" and "dark" are opt-in.
+const DEFAULTS = { language: detectLanguage(), theme: "light" };
 
 // Admin-selectable typography (stored as keys in app_settings, mapped here).
 export const FONT_STACKS = {
@@ -29,44 +31,59 @@ export function SettingsProvider({ children }) {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const inviteToken = searchParams.get("invite");
-  const orgCode = searchParams.get("org");
   const [settings, setSettings] = useState(loadLocal);
-  // Deployment-wide branding set by admins.
+  // Per-organization settings set by admins: branding plus the institution
+  // profile (type → vocabulary + capability map) and the grading scheme.
   const [branding, setBranding] = useState({
     theme_color: null,
     icon: null,
     font_family: null,
     font_size: null,
     price_usd: null,
+    institution_type: "school",
+    capabilities: null,
+    grading_scheme: null,
   });
 
   const refreshBranding = () => {
     // Signed-in users get their own org's branding. A signed-out visitor who
-    // arrives via an invite link (or an org sign-up link) gets THAT org's
-    // branding, so the create-account page wears the school's logo, colors and
-    // fonts — otherwise the plain Desk defaults.
-    const q =
-      !user && inviteToken
-        ? `?invite=${encodeURIComponent(inviteToken)}`
-        : !user && orgCode
-          ? `?join=${encodeURIComponent(orgCode)}`
-          : "";
+    // arrives via an invite link gets THAT org's branding, so the create-account
+    // page wears the school's logo, colors and fonts — otherwise the plain Desk
+    // defaults.
+    const q = !user && inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : "";
     return api.get(`/branding${q}`).then(setBranding).catch(() => {});
   };
 
   // Branding is per-organization, so re-fetch whenever the signed-in user
   // changes (login/logout switches which org's branding applies) or the
-  // logged-out sign-up context (invite / org code in the URL) changes.
+  // logged-out sign-up context (invite token in the URL) changes.
   useEffect(() => {
     refreshBranding();
-  }, [user?.id, inviteToken, orgCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, inviteToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Language saved on the account follows the user across devices.
+  // Language and theme saved on the account follow the user across devices.
   useEffect(() => {
-    if (user?.settings?.language) {
-      setSettings((s) => ({ ...s, language: user.settings.language }));
-    }
+    const saved = {};
+    if (user?.settings?.language) saved.language = user.settings.language;
+    if (user?.settings?.theme) saved.theme = user.settings.theme;
+    if (Object.keys(saved).length > 0) setSettings((s) => ({ ...s, ...saved }));
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Dark mode: stamp the resolved theme on <html>; global.css switches its
+  // token set on [data-theme="dark"]. "system" tracks the OS preference live.
+  useEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const mode = settings.theme === "system" ? (mq.matches ? "dark" : "light") : settings.theme;
+      root.dataset.theme = mode === "dark" ? "dark" : "light";
+    };
+    apply();
+    if (settings.theme === "system") {
+      mq.addEventListener("change", apply);
+      return () => mq.removeEventListener("change", apply);
+    }
+  }, [settings.theme]);
 
   // The brand color only drives bars and buttons (--brand); text keeps --primary.
   useEffect(() => {
@@ -102,8 +119,11 @@ export function SettingsProvider({ children }) {
 
   const value = useMemo(() => {
     const lang = dict[settings.language] ? settings.language : "en";
+    // Vocabulary swap: the org's institution type overlays its wording
+    // (professor vs teacher, …) on top of the base dictionary.
+    const instVocab = vocab[branding.institution_type]?.[lang];
     const t = (key, vars) => {
-      let s = dict[lang][key] ?? dict.en[key] ?? key;
+      let s = instVocab?.[key] ?? dict[lang][key] ?? dict.en[key] ?? key;
       if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
       return s;
     };
@@ -112,7 +132,12 @@ export function SettingsProvider({ children }) {
       if (user) api.patch("/auth/settings", patch).catch(() => {});
     };
     const price = branding.price_usd != null ? `$${branding.price_usd}` : "";
-    return { settings, update, t, lang, branding, refreshBranding, price };
+    // Module gating: `can("x")` mirrors the server's capability map (shipped
+    // in the branding payload). Permissive until the payload arrives so
+    // shipped modules never flash out of the nav on load.
+    const can = (cap) => branding.capabilities?.[cap] !== false;
+    const gradingScheme = branding.grading_scheme;
+    return { settings, update, t, lang, branding, refreshBranding, price, can, gradingScheme };
   }, [settings, user, branding]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

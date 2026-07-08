@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "seed": "node src/seed.js"
+    "seed": "node src/seed.js",
+    "test": "node --test --test-concurrency=1 test/"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.104.1",
@@ -19,6 +20,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
+    "nodemailer": "^9.0.3",
     "officeparser": "^7.2.1",
     "pg": "^8.13.1",
     "stripe": "^22.2.0"

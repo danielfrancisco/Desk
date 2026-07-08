@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from "react-router-dom";
 import { api, downloadFile } from "../api.js";
 import { useSettings } from "../settings.jsx";
 import { fmtDate, fmtScore } from "../i18n.js";
+import { formatGrade, schemeConverts } from "../grading.js";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import CloudImport from "../components/CloudImport.jsx";
 import Modal from "../components/Modal.jsx";
@@ -164,16 +165,16 @@ function TeacherAttach({ assignment, onChanged }) {
 
   return (
     <div>
-      {/* Cloud import + file upload sit in a popup so the assignment view stays
-          focused; the Upload button reveals them. */}
+      {/* Cloud import stays visible inline; the device-file form sits in a
+          popup behind the Upload button so the assignment view stays focused. */}
+      <CloudImport
+        courseId={assignment.course_id}
+        description={`${t("material_for")} ${assignment.title}`}
+        onImported={importFromCloud}
+      />
       <UploadButton onClick={() => setShowUpload(true)} />
       {showUpload && (
         <Modal title={t("attach_file")} onClose={() => setShowUpload(false)}>
-          <CloudImport
-            courseId={assignment.course_id}
-            description={`${t("material_for")} ${assignment.title}`}
-            onImported={importFromCloud}
-          />
           <form className={styles.formRow} onSubmit={attach}>
             <input type="file" onChange={(e) => setFile(e.target.files[0] || null)} />
             <button className={styles.primaryBtn} disabled={!file || busy}>
@@ -470,7 +471,7 @@ function QuestionEditor({ assignment, questions, onChanged }) {
 // Student takes the test. Submit stays disabled until every question is answered.
 // Correct/wrong colouring appears only once the submission has been graded.
 function TestTaker({ assignment, questions, submission, onSubmitted }) {
-  const { t } = useSettings();
+  const { t, gradingScheme } = useSettings();
   const graded = submission?.graded_at != null;
   const [answers, setAnswers] = useState(submission?.answers || {});
   const [busy, setBusy] = useState(false);
@@ -505,7 +506,10 @@ function TestTaker({ assignment, questions, submission, onSubmitted }) {
     return (
       <div className={styles.testBlock}>
         <div className={styles.scoreBanner}>
-          <span className={styles.scoreBig}>{fmtScore(submission.grade)} / {assignment.points}</span>
+          <span className={styles.scoreBig}>
+            {formatGrade(submission.grade, assignment.points, gradingScheme)}
+            {schemeConverts(gradingScheme) && ` (${fmtScore(submission.grade)}/${assignment.points})`}
+          </span>
           <span className={styles.meta}>
             {t("your_score")} · {t("n_of_m_correct", { correct, total: questions.length })}
           </span>
@@ -599,7 +603,7 @@ function TestTaker({ assignment, questions, submission, onSubmitted }) {
 
 // Student turns in a file (uploaded or imported from the cloud) and/or a link.
 function FileSubmit({ assignment, submission, onSubmitted }) {
-  const { t, lang } = useSettings();
+  const { t, lang, gradingScheme } = useSettings();
   const [linkUrl, setLinkUrl] = useState(submission?.link_url || "");
   const [file, setFile] = useState(null);
   const [cloudFile, setCloudFile] = useState(null); // { id, original_name } imported from cloud
@@ -636,7 +640,10 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
   if (graded) {
     return (
       <div className={styles.gradeCard}>
-        <h3>{t("grade")}: {fmtScore(submission.grade)} / {assignment.points}</h3>
+        <h3>
+          {t("grade")}: {formatGrade(submission.grade, assignment.points, gradingScheme)}
+          {schemeConverts(gradingScheme) && ` (${fmtScore(submission.grade)}/${assignment.points})`}
+        </h3>
         {submission.feedback && <p className={styles.feedback}>“{submission.feedback}”</p>}
         {submission.file_id && (
           <button className={styles.fileLink} onClick={() => downloadFile(submission.file_id, submission.file_name)}>
@@ -658,16 +665,17 @@ function FileSubmit({ assignment, submission, onSubmitted }) {
       {submission && (
         <p className={styles.meta}>{t("submitted_note", { date: fmtDate(submission.submitted_at, lang) })}</p>
       )}
-      {/* Choosing a file (device or cloud) happens in a popup; the picked file
-          is shown below and turned in with the inline Submit button. */}
+      {/* Cloud import stays visible inline (students submit straight from
+          Drive); picking a device file happens in the Upload popup. The picked
+          file is shown below and turned in with the inline Submit button. */}
+      <CloudImport
+        courseId={assignment.course_id}
+        description={`${t("submission_for")} ${assignment.title}`}
+        onImported={(f) => { setCloudFile(f); setFile(null); setShowUpload(false); }}
+      />
       <UploadButton onClick={() => setShowUpload(true)} />
       {showUpload && (
         <Modal title={t("upload_file_label")} onClose={() => setShowUpload(false)}>
-          <CloudImport
-            courseId={assignment.course_id}
-            description={`${t("submission_for")} ${assignment.title}`}
-            onImported={(f) => { setCloudFile(f); setFile(null); setShowUpload(false); }}
-          />
           <label className={styles.meta}>{t("upload_file_label")}</label>
           <input
             type="file"
@@ -807,7 +815,7 @@ function TestGrader({ assignment, questions, submission, onGraded }) {
 // The full grader only opens when the teacher clicks it; graded ones reopen to
 // "grade again".
 function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
-  const { t, lang } = useSettings();
+  const { t, lang, gradingScheme } = useSettings();
   const [expanded, setExpanded] = useState(false);
   const graded = submission.graded_at != null;
 
@@ -821,7 +829,7 @@ function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
         <span className={styles.subBarStatus}>
           {graded ? (
             <span className={styles.gradedBadge}>
-              {t("graded")}: {fmtScore(submission.grade)}/{assignment.points}
+              {t("graded")}: {formatGrade(submission.grade, assignment.points, gradingScheme)}
             </span>
           ) : (
             <span className={styles.awaitingBadge}>{t("not_graded")}</span>
@@ -851,7 +859,7 @@ function TestSubmissionRow({ assignment, questions, submission, onGraded }) {
 }
 
 function GradingTable({ assignment, questions }) {
-  const { t, lang } = useSettings();
+  const { t, lang, gradingScheme } = useSettings();
   const isTest = assignment.type === "test";
   const [subs, setSubs] = useState(null);
   const [error, setError] = useState("");
@@ -896,7 +904,11 @@ function GradingTable({ assignment, questions }) {
             <div className={styles.subHead}>
               <strong>{s.student_name}</strong>
               <span className={styles.meta}>{fmtDate(s.submitted_at, lang)}</span>
-              {s.graded_at && <span className={styles.gradedBadge}>{t("graded")}: {fmtScore(s.grade)}</span>}
+              {s.graded_at && (
+                <span className={styles.gradedBadge}>
+                  {t("graded")}: {formatGrade(s.grade, assignment.points, gradingScheme, { bare: true })}
+                </span>
+              )}
             </div>
             {s.content && <p className={styles.submissionText}>{s.content}</p>}
             {s.file_id && (

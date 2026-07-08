@@ -11,19 +11,14 @@ export default function Login() {
   const t = useT();
   const [params] = useSearchParams();
   const inviteToken = params.get("invite");
-  const orgParam = params.get("org"); // an org's shareable student sign-up link
-  // An invite link, an org sign-up link, or ?mode=register opens sign-up directly.
+  // An invite link or ?mode=register opens sign-up directly.
   const [mode, setMode] = useState(
-    inviteToken || orgParam || params.get("mode") === "register" ? "register" : "login"
+    inviteToken || params.get("mode") === "register" ? "register" : "login"
   );
-  // Open sign-up is either joining an existing org (student, by code) or creating
-  // a new one (you become its admin). Irrelevant when arriving via an invite.
-  const [regKind, setRegKind] = useState("join");
   const [form, setForm] = useState({
     name: "",
     email: "",
     password: "",
-    orgCode: orgParam ? orgParam.toUpperCase() : "",
     orgName: "",
   });
   const [invite, setInvite] = useState(null); // { role, organization } once checked
@@ -44,21 +39,22 @@ export default function Login() {
   if (user) return <Navigate to="/" replace />;
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const creatingOrg = mode === "register" && !inviteToken && regKind === "create";
+  // Open sign-up (no invite) creates a new org and makes you its admin; everyone
+  // else joins through an invite link, which carries the org and role.
+  const creatingOrg = mode === "register" && !inviteToken;
 
   const submit = async (e) => {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      const { name, email, password, orgCode, orgName } = form;
+      const { name, email, password, orgName } = form;
       if (mode === "forgot") {
         await api.post("/auth/forgot", { email });
         setSent(true);
       } else if (mode === "login") await login(email, password);
       else if (inviteToken) await register({ name, email, password, invite: inviteToken });
-      else if (regKind === "create") await register({ name, email, password, orgName });
-      else await register({ name, email, password, orgCode });
+      else await register({ name, email, password, orgName });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -88,31 +84,11 @@ export default function Login() {
                   {t("invited_to_org", { role: t(invite.role), org: invite.organization })}
                 </p>
               )
-            ) : creatingOrg ? (
-              <>
-                <label className={styles.label}>
-                  {t("org_name")}
-                  <input value={form.orgName} onChange={set("orgName")} required />
-                </label>
-                <button type="button" className={styles.switch} onClick={() => setRegKind("join")}>
-                  {t("switch_to_join_org")}
-                </button>
-              </>
             ) : (
-              <>
-                <label className={styles.label}>
-                  {t("org_code")}
-                  <input
-                    value={form.orgCode}
-                    onChange={set("orgCode")}
-                    placeholder={t("org_code_ph")}
-                    required
-                  />
-                </label>
-                <button type="button" className={styles.switch} onClick={() => setRegKind("create")}>
-                  {t("switch_to_create_org")}
-                </button>
-              </>
+              <label className={styles.label}>
+                {t("org_name")}
+                <input value={form.orgName} onChange={set("orgName")} required />
+              </label>
             )}
             <label className={styles.label}>
               {t("name")}

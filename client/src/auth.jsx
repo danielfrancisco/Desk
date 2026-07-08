@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, getToken, setToken, clearToken } from "./api.js";
+import { useNavigate } from "react-router-dom";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(getToken()));
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!getToken()) return;
@@ -38,6 +40,7 @@ export function AuthProvider({ children }) {
   const logout = () => {
     clearToken();
     setUser(null);
+    navigate("/login")
   };
 
   // Re-reads the account from the server (e.g. after subscribing).

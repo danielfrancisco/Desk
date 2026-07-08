@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { api } from "../api.js";
+import { Link, useNavigate } from "react-router-dom";
+import { api, setToken } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { useSettings } from "../settings.jsx";
-import { fmtDate, fmtScore } from "../i18n.js";
+import { fmtDate } from "../i18n.js";
+import { formatGrade, formatPercent } from "../grading.js";
 import styles from "./Profile.module.css";
 
 const initialsOf = (name) =>
@@ -15,7 +16,6 @@ const initialsOf = (name) =>
     .join("")
     .toUpperCase() || "?";
 
-const pctLabel = (p) => (p == null ? "—" : `${fmtScore(p)}%`);
 
 // Change your password while signed in (verifies the current one server-side).
 function ChangePassword() {
@@ -32,7 +32,10 @@ function ChangePassword() {
     setMsg("");
     setBusy(true);
     try {
-      await api.post("/auth/change-password", form);
+      // Changing the password revokes every session; the server hands this one
+      // a fresh token so the user stays signed in here.
+      const d = await api.post("/auth/change-password", form);
+      if (d?.token) setToken(d.token);
       setForm({ current_password: "", new_password: "" });
       setMsg(t("password_changed"));
       setOpen(false);
@@ -79,8 +82,39 @@ function ChangePassword() {
   );
 }
 
-function StudentGrades({ grades }) {
+// "Log out everywhere": revokes every outstanding session for the account
+// (including this one), then returns to the login page.
+function LogoutEverywhere() {
   const { t } = useSettings();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    setBusy(true);
+    try {
+      await api.post("/auth/logout-all");
+    } catch {
+      /* token may already be dead — logging out locally is the goal either way */
+    }
+    logout();
+};
+
+  return (
+    <section className={styles.card}>
+      <div className={styles.cardHead}>
+        <h2>{t("logout_everywhere")}</h2>
+        <button className={styles.smallBtn} onClick={run} disabled={busy}>
+          {t("logout_everywhere")}
+        </button>
+      </div>
+      <p className={styles.empty}>{t("logout_everywhere_hint")}</p>
+    </section>
+  );
+}
+
+function StudentGrades({ grades }) {
+  const { t, gradingScheme } = useSettings();
   if (!grades.length) return <p className={styles.empty}>{t("no_grades_yet")}</p>;
   return (
     <div className={styles.gradeCourses}>
@@ -90,14 +124,14 @@ function StudentGrades({ grades }) {
             <Link to={`/courses/${c.course_id}`} className={styles.courseLink}>
               {c.course_name}
             </Link>
-            <strong>{pctLabel(c.percent)}</strong>
+            <strong>{formatPercent(c.percent, gradingScheme)}</strong>
           </div>
           <ul className={styles.gradeList}>
             {c.assignments.map((a, i) => (
               <li key={i}>
                 <span>{a.title}</span>
                 <span className={styles.muted}>
-                  {fmtScore(a.grade)}/{a.points}
+                  {formatGrade(a.grade, a.points, gradingScheme)}
                 </span>
               </li>
             ))}
@@ -109,7 +143,7 @@ function StudentGrades({ grades }) {
 }
 
 function TeacherGrades({ courses }) {
-  const { t } = useSettings();
+  const { t, gradingScheme } = useSettings();
   if (!courses.length) return <p className={styles.empty}>{t("no_grades_yet")}</p>;
   return (
     <div className={styles.gradeCourses}>
@@ -143,11 +177,11 @@ function TeacherGrades({ courses }) {
                       <td>{s.name}</td>
                       {c.assignments.map((a) => (
                         <td key={a.id} className={styles.cell}>
-                          {s.grades[a.id] != null ? fmtScore(s.grades[a.id]) : "—"}
+                          {formatGrade(s.grades[a.id], a.points, gradingScheme, { bare: true })}
                         </td>
                       ))}
                       <td className={styles.cell}>
-                        <strong>{pctLabel(s.percent)}</strong>
+                        <strong>{formatPercent(s.percent, gradingScheme)}</strong>
                       </td>
                     </tr>
                   ))}
@@ -227,7 +261,7 @@ export default function Profile() {
   return (
     <div>
       <Link to="/" className={styles.back}>
-        {t("all_courses")}
+        {user.role === "admin" ? t("back_to_admin") : t("all_courses")}
       </Link>
 
       <section className={styles.header}>
@@ -286,6 +320,7 @@ export default function Profile() {
       )}
 
       <ChangePassword />
+      <LogoutEverywhere />
     </div>
   );
 }

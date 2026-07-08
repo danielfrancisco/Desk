@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { requireCourseAccess, isCourseTeacher } from "../middleware/courseAccess.js";
 import { notifyUsers, courseStudentIds } from "./notifications.js";
 import { reindexAnnouncement } from "../search.js";
+import { audit } from "../audit.js";
 
 // Nested under /api/courses/:courseId/announcements
 export const courseAnnouncements = Router({ mergeParams: true });
@@ -39,6 +40,11 @@ courseAnnouncements.post("/", async (req, res, next) => {
       [req.courseId, req.user.id, title.trim(), body?.trim() || ""]
     );
     await reindexAnnouncement(rows[0].id);
+    audit(req, "announcement.create", {
+      entityType: "announcement",
+      entityId: rows[0].id,
+      details: { title: rows[0].title, course_id: req.courseId },
+    });
     await notifyUsers(await courseStudentIds(req.courseId), {
       courseId: req.courseId,
       type: "announcement",

@@ -34,7 +34,7 @@
 }
 .cloudBtn:not(:disabled):hover {
   border-color: var(--brand);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow);
 }
 .cloudBtn:not(:disabled):active {
   transform: translateY(1px);

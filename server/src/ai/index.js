@@ -14,12 +14,28 @@ const getClient = () => {
   return client;
 };
 
+// Keyed by user id, not IP: a whole school sits behind one NAT, so an IP
+// bucket would let one student starve everyone (and never contain them
+// individually). Runs after requireAuth, so req.user is always set.
 const chatLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => `u:${req.user.id}`,
 });
+
+// The tool definitions never change, so the last one carries a prompt-cache
+// breakpoint: every iteration of every turn (and every user) reuses the
+// cached prefix instead of re-processing ~30 schemas.
+const cachedTools = toolDefinitions.map((t, i) =>
+  i === toolDefinitions.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t
+);
+
+// Keep runaway conversations affordable: only the most recent turns are sent
+// to the model, and any single message is clipped.
+const MAX_HISTORY_MESSAGES = 20;
+const MAX_MESSAGE_CHARS = 8000;
 
 router.get("/status", (_req, res) => {
   res.json({ enabled: aiEnabled() });
@@ -39,12 +55,15 @@ Guidelines:
 - Students can: submit work (submit_assignment with text, an uploaded file id, and/or a link) and join a course by code (join_course).
 - ACADEMIC INTEGRITY — applies to STUDENTS ONLY (it never restricts teachers, who may freely see, search, create and manage all test content and answer keys): help students learn — explain concepts, give hints, check their reasoning — but never do graded work for them. Don't write an assignment or essay for a student to hand in as their own, and don't answer or reveal what's on a test. Tests are taken in the app, question by question (use navigate to open one); you cannot submit a test. If a student asks you to do, complete, or give the answers to graded work, offer to tutor them through it instead.
 - Teachers can manage everything in their courses through you: create_course; update_course; create_assignment / update_assignment; set_assignment_published and reopen_assignment for tests; add_question / remove_question; attach_file_to_assignment / detach_file_from_assignment; add_file_link; post_announcement; list_submissions and grade_submission. Everyone can: list_notifications, mark_notifications_read, and update_settings (e.g. interface language).
-- CONFIRM BEFORE WRITING: for any tool that creates, edits, grades, publishes, or otherwise changes something others will see (create_*, update_*, set_assignment_published, add_question/remove_question, attach/detach, add_file_link, post_announcement, create_meeting, submit_assignment, grade_submission), restate the exact details and get an explicit "yes" first. For reopen_assignment, warn clearly that it permanently discards every student's submission and grade for that test, and confirm before calling.
-- DELETIONS open an in-app confirmation — they do NOT delete when you call them. delete_course, delete_assignment, and delete_file each pop a dialog the user must accept (deleting a course also requires typing its name). After calling one, say you've opened a confirmation; NEVER claim the thing is already deleted.
+- CONFIRM BEFORE WRITING: for any tool that creates or edits something others will see (create_course, update_course, update_assignment, add_question, remove_question, attach_file_to_assignment, detach_file_from_assignment, add_file_link, create_meeting, submit_assignment), restate the exact details and get an explicit "yes" first.
+- IN-APP CONFIRMATIONS: delete_course, delete_assignment, delete_file, grade_submission, set_assignment_published, reopen_assignment, create_assignment and post_announcement do NOT take effect when you call them — each opens a dialog in the app that the user must accept (deleting a course also requires typing its name; reopening warns that every submission and grade is permanently discarded). After calling one, say you've opened the confirmation; NEVER claim the action already happened.
 - You cannot do three things yourself, because they need the browser: uploading a file (there is no file in the chat — to add a NEW file, ask the user to upload it via the course Files section or the assignment's Submit area, then attach/submit it by id), connecting a cloud-storage account, and changing payment/subscription. You also do not manage school-wide branding or billing at all. For a new file, you CAN instead add a web/cloud link with add_file_link.
 - If a tool returns an error or nothing, say so plainly and suggest what to try next. Never invent files, courses, assignments, meetings, grades, or results.
 - Be concise and friendly. Answer in the language the user writes in.`;
 
+// The chat is Server-Sent Events: text streams as it is generated and each
+// tool call is surfaced live, so the user watches the assistant work instead
+// of staring at a spinner for the whole agentic loop.
 router.post("/chat", requireAuth, chatLimiter, async (req, res) => {
   if (!aiEnabled()) {
     return res.status(404).json({ error: "AI features are not enabled on this server" });
@@ -58,8 +77,10 @@ router.post("/chat", requireAuth, chatLimiter, async (req, res) => {
   }
 
   const anthropic = getClient();
-  const messages = history.map((m) => ({ role: m.role, content: m.content }));
-  const actions = []; // tool calls taken this turn, surfaced to the UI
+  const messages = history
+    .slice(-MAX_HISTORY_MESSAGES)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }));
+  const actions = []; // tool calls taken this turn, also included in `done`
 
   // Adaptive thinking is only supported on Opus 4.6+ / Sonnet 4.6 / Fable.
   // Cheaper models like Haiku 4.5 reject it with a 400, so only send it when
@@ -68,51 +89,84 @@ router.post("/chat", requireAuth, chatLimiter, async (req, res) => {
     config.ai.model || ""
   );
 
+  res.status(200).set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no", // tell nginx not to buffer the stream
+  });
+  res.flushHeaders();
+  const send = (event, data) => {
+    if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  // Comment frames keep the proxy connection alive through long silent
+  // stretches (e.g. extended thinking before the first token).
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded) res.write(":hb\n\n");
+  }, 15000);
+  
+  let emittedText = false;
   try {
     for (let iteration = 0; iteration < 8; iteration += 1) {
-      const response = await anthropic.messages.create({
+      let textThisIteration = false;
+      const stream = anthropic.messages.stream({
         model: config.ai.model,
         max_tokens: 4096,
         ...(supportsAdaptiveThinking ? { thinking: { type: "adaptive" } } : {}),
-        system: systemPrompt(req.user),
-        tools: toolDefinitions,
+        system: [
+          { type: "text", text: systemPrompt(req.user), cache_control: { type: "ephemeral" } },
+        ],
+        tools: cachedTools,
         messages,
       });
+      stream.on("text", (delta) => {
+        if (!delta) return;
+        // Separate this iteration's text from an earlier round's.
+        if (!textThisIteration && emittedText) send("text", { delta: "\n\n" });
+        textThisIteration = true;
+        emittedText = true;
+        send("text", { delta });
+      });
+      const response = await stream.finalMessage();
 
       if (response.stop_reason !== "tool_use") {
-        const reply = response.content
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join("\n");
-        return res.json({ reply, actions });
+        clearInterval(heartbeat);
+        send("done", { actions });
+        return res.end();
       }
 
       // Echo the assistant turn back verbatim (preserves thinking signatures),
-      // then execute every requested tool and return the results in one user turn.
+      // then execute the requested tools — independent, so in parallel — and
+      // return the results in one user turn.
       messages.push({ role: "assistant", content: response.content });
+      const toolBlocks = response.content.filter((b) => b.type === "tool_use");
+      for (const block of toolBlocks) send("action_start", { tool: block.name });
+      const settled = await Promise.all(
+        toolBlocks.map(async (block) => {
+          try {
+            return { block, result: await executeTool(req.user, block.name, block.input), isError: false };
+          } catch (err) {
+            return { block, result: `Error: ${err.message}`, isError: true };
+          }
+        })
+      );
       const toolResults = [];
-      for (const block of response.content) {
-        if (block.type !== "tool_use") continue;
-        let result;
-        let isError = false;
-        try {
-          result = await executeTool(req.user, block.name, block.input);
-        } catch (err) {
-          result = `Error: ${err.message}`;
-          isError = true;
-        }
-        // A tool that needs the user to confirm in-app (deletes) returns
-        // pending_confirmation; surface it so the client can raise the dialog.
+      for (const { block, result, isError } of settled) {
+        // A tool that needs the user to confirm in-app (deletes, grading,
+        // publishing, reopening) returns pending_confirmation; surface it so
+        // the client can raise the dialog.
         const confirm =
           !isError && result && typeof result === "object" && result.pending_confirmation
-            ? { kind: result.kind, id: result.id, name: result.name }
+            ? { kind: result.kind, id: result.id, name: result.name, vars: result.vars, body: result.body }
             : null;
-        actions.push({
+        const action = {
           tool: block.name,
           input: block.input,
           ok: !isError,
           ...(confirm ? { confirm } : {}),
-        });
+        };
+        actions.push(action);
+        send("action", action);
         toolResults.push({
           type: "tool_result",
           tool_use_id: block.id,
@@ -122,14 +176,18 @@ router.post("/chat", requireAuth, chatLimiter, async (req, res) => {
       }
       messages.push({ role: "user", content: toolResults });
     }
-    res.status(502).json({ error: "The assistant took too many steps; please try a simpler request." });
+    send("error", { message: "The assistant took too many steps; please try a simpler request." });
   } catch (err) {
     if (err instanceof Anthropic.APIError) {
       console.error(`Anthropic API error ${err.status}:`, err.message);
-      return res.status(502).json({ error: "The assistant is unavailable right now. Please try again." });
+      send("error", { message: "The assistant is unavailable right now. Please try again." });
+    } else {
+      console.error("AI chat error:", err);
+      send("error", { message: "Internal error" });
     }
-    console.error("AI chat error:", err);
-    res.status(500).json({ error: "Internal error" });
+  } finally {
+    clearInterval(heartbeat);
+    if (!res.writableEnded) res.end();
   }
 });
 

@@ -53,6 +53,21 @@
   }
 }
 
+/* Phones: the chat takes the whole width and most of the height. */
+@media (max-width: 560px) {
+  .fab {
+    right: 1rem;
+    bottom: 1rem;
+  }
+  .panel {
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 4.5rem;
+    width: auto;
+    height: min(76vh, calc(100vh - 6rem));
+  }
+}
+
 .panelHeader {
   display: flex;
   justify-content: space-between;
@@ -110,6 +125,44 @@
 }
 .line + .line {
   margin-top: 0.35rem;
+}
+
+/* Live tool-call chips shown while the assistant works. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-bottom: 0.35rem;
+}
+.chip,
+.chipError {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  text-transform: capitalize;
+}
+.chipError {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+}
+.chipSpinner {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: chipSpin 0.7s linear infinite;
+}
+@keyframes chipSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .hint {

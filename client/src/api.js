@@ -23,6 +23,15 @@ async function request(path, { method = "GET", body, formData } = {}) {
     /* non-JSON response */
   }
   if (!res.ok) {
+    // Session died mid-use (expired token) → back to login; the org's
+    // subscription lapsed mid-use → the billing page explains it. Auth
+    // endpoints are excluded so a wrong password doesn't bounce the page.
+    if (res.status === 401 && token && !path.startsWith("/auth/")) {
+      clearToken();
+      window.location.assign("/login");
+    } else if (res.status === 402 && window.location.pathname !== "/subscribe") {
+      window.location.assign("/subscribe");
+    }
     const err = new Error(data?.error || `Request failed (${res.status})`);
     err.status = res.status;
     throw err;

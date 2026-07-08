@@ -3,6 +3,7 @@ import { query } from "../db.js";
 import { canAccessCourse, isCourseTeacher } from "../middleware/courseAccess.js";
 import { reindexAssignment, reindexFile } from "../search.js";
 import { notifyUsers, courseStudentIds } from "../routes/notifications.js";
+import { audit } from "../audit.js";
 
 // Every tool runs with the requesting user's identity — the assistant can never
 // see or do more than the signed-in user could through the regular UI. The goal
@@ -89,7 +90,7 @@ export const toolDefinitions = [
   {
     name: "create_assignment",
     description:
-      "Create an assignment in a course. Teachers only. Confirm the details with the teacher before calling this — it is immediately visible to students.",
+      "Create an assignment in a course. Teachers only. This opens an in-app confirmation the teacher must accept before anything is created (tests start unpublished either way).",
     input_schema: {
       type: "object",
       properties: {
@@ -110,7 +111,7 @@ export const toolDefinitions = [
   {
     name: "post_announcement",
     description:
-      "Post an announcement to a course. Teachers only. Confirm the wording with the teacher before calling this — it is immediately visible to students.",
+      "Post an announcement to a course. Teachers only. This opens an in-app confirmation showing the exact wording; nothing is visible to students until the teacher accepts it.",
     input_schema: {
       type: "object",
       properties: {
@@ -304,7 +305,7 @@ export const toolDefinitions = [
   {
     name: "set_assignment_published",
     description:
-      "Publish or unpublish a test so students can (or can't) see and take it. Teachers only. Publishing requires the test to have at least one question. Pass published=false to hide it again.",
+      "Publish or unpublish a test so students can (or can't) see and take it. Teachers only. Publishing requires the test to have at least one question. Pass published=false to hide it again. This does NOT apply immediately — it opens a confirmation in the app the teacher must accept; after calling, say you've opened a confirmation.",
     input_schema: {
       type: "object",
       properties: {
@@ -318,7 +319,7 @@ export const toolDefinitions = [
   {
     name: "reopen_assignment",
     description:
-      "Reopen a published test for editing. WARNING: this DISCARDS ALL student submissions and grades for the test and unpublishes it. Teachers only. Always spell out that the submissions will be lost and get explicit confirmation before calling.",
+      "Reopen a published test for editing. WARNING: this DISCARDS ALL student submissions and grades for the test and unpublishes it. Teachers only. It does NOT apply immediately — it opens a confirmation dialog in the app the teacher must accept; after calling, spell out that accepting will discard every submission.",
     input_schema: {
       type: "object",
       properties: { assignment_id: { type: "integer" } },
@@ -415,7 +416,7 @@ export const toolDefinitions = [
   {
     name: "grade_submission",
     description:
-      "Grade a student's submission: a numeric grade (0 to the assignment's max points) and optional written feedback. Teachers only. Get the submission_id from list_submissions, and confirm the grade before calling. (Per-question marking of auto-graded multiple-choice tests isn't supported here — set the overall grade.)",
+      "Grade a student's submission: a numeric grade (0 to the assignment's max points) and optional written feedback. Teachers only. Get the submission_id from list_submissions. This does NOT save immediately — it opens a confirmation in the app showing the student, grade and feedback, which the teacher must accept; after calling, say you've opened the confirmation. (Per-question marking of auto-graded multiple-choice tests isn't supported here — set the overall grade.)",
     input_schema: {
       type: "object",
       properties: {
@@ -585,6 +586,11 @@ const handlers = {
          GROUP BY af.assignment_id
        ) af ON af.assignment_id = a.id
        WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
+         -- Same visibility rule as the REST list: students never see a test
+         -- that is unpublished or still has no questions (the teacher is
+         -- still writing it).
+         AND (c.teacher_id = $1 OR a.type <> 'test'
+              OR (a.published AND EXISTS (SELECT 1 FROM questions q WHERE q.assignment_id = a.id)))
          ${filters.length ? "AND " + filters.join(" AND ") : ""}
        ORDER BY a.due_at NULLS LAST
        LIMIT 50`,
@@ -604,29 +610,53 @@ const handlers = {
     return rows;
   },
 
+  // Client-confirmed: creating an assignment makes it (or, for a test, will
+  // eventually make it) student-visible, so the write goes through
+  // POST /courses/:id/assignments only after the teacher accepts the in-app
+  // dialog — that route also notifies the class and forces tests to start
+  // unpublished. Nothing is written here.
   async create_assignment(user, { course_id, title, instructions, type, points, due_at }) {
     if (!(await isCourseTeacher(user.id, course_id))) {
       throw new Error("Only the teacher of this course can create assignments.");
     }
-    const { rows } = await query(
-      `INSERT INTO assignments (course_id, title, instructions, type, points, due_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, title, type, points, due_at`,
-      [course_id, title, instructions || "", type || "homework", points || 100, due_at || null]
-    );
-    return { created: true, assignment: rows[0] };
+    if (!title?.trim()) throw new Error("A title is required.");
+    const assignmentType = ["homework", "test", "activity"].includes(type) ? type : "homework";
+    const { rows } = await query("SELECT name FROM courses WHERE id = $1", [course_id]);
+    return {
+      pending_confirmation: true,
+      kind: "create_assignment",
+      id: course_id,
+      name: title.trim(),
+      vars: { type: assignmentType, course: rows[0].name },
+      body: {
+        title: title.trim(),
+        instructions: instructions?.trim() || "",
+        type: assignmentType,
+        points: Number.isFinite(Number(points)) ? Number(points) : 100,
+        due_at: due_at || null,
+      },
+      note: "Awaiting the teacher's confirmation in the app — nothing is created yet.",
+    };
   },
 
+  // Client-confirmed: an announcement reaches every student the moment it
+  // exists, so the write goes through POST /courses/:id/announcements (which
+  // also notifies the class) only after the teacher accepts the dialog.
   async post_announcement(user, { course_id, title, body }) {
     if (!(await isCourseTeacher(user.id, course_id))) {
       throw new Error("Only the teacher of this course can post announcements.");
     }
-    const { rows } = await query(
-      `INSERT INTO announcements (course_id, author_id, title, body)
-       VALUES ($1, $2, $3, $4) RETURNING id, title, created_at`,
-      [course_id, user.id, title, body]
-    );
-    return { posted: true, announcement: rows[0] };
+    if (!title?.trim()) throw new Error("A title is required.");
+    const { rows } = await query("SELECT name FROM courses WHERE id = $1", [course_id]);
+    return {
+      pending_confirmation: true,
+      kind: "announce",
+      id: course_id,
+      name: title.trim(),
+      vars: { course: rows[0].name },
+      body: { title: title.trim(), body: body?.trim() || "" },
+      note: "Awaiting the teacher's confirmation in the app — nothing is posted yet.",
+    };
   },
 
   // Resolves a navigation target to a UI path, enforcing the same access checks
@@ -887,6 +917,9 @@ const handlers = {
     };
   },
 
+  // Client-confirmed like the delete tools: validates, then opens an in-app
+  // dialog. The actual publish goes through PATCH /assignments/:id/publish
+  // (which also notifies the class) only when the teacher accepts.
   async set_assignment_published(user, { assignment_id, published }) {
     const a = await loadTeacherAssignment(user, assignment_id);
     const makePublished = published !== false;
@@ -894,26 +927,26 @@ const handlers = {
       const q = await query("SELECT 1 FROM questions WHERE assignment_id = $1 LIMIT 1", [assignment_id]);
       if (!q.rows.length) throw new Error("Add at least one question before publishing this test.");
     }
-    await query("UPDATE assignments SET published = $1 WHERE id = $2", [makePublished, assignment_id]);
-    if (makePublished) {
-      await notifyUsers(await courseStudentIds(a.course_id), {
-        courseId: a.course_id,
-        type: "assignment",
-        title: `New test: ${a.title}`,
-        link: `/assignments/${assignment_id}`,
-      });
-    }
-    return { published: makePublished, assignment_id };
+    return {
+      pending_confirmation: true,
+      kind: makePublished ? "publish" : "unpublish",
+      id: a.id,
+      name: a.title,
+      body: { published: makePublished },
+      note: "Awaiting the teacher's confirmation in the app — the test's visibility has NOT changed yet.",
+    };
   },
 
+  // Client-confirmed: destructive (discards every submission), so the dialog
+  // is mandatory. The actual reopen is POST /assignments/:id/reopen.
   async reopen_assignment(user, { assignment_id }) {
-    await loadTeacherAssignment(user, assignment_id);
-    await query("DELETE FROM submissions WHERE assignment_id = $1", [assignment_id]);
-    await query("UPDATE assignments SET published = false WHERE id = $1", [assignment_id]);
+    const a = await loadTeacherAssignment(user, assignment_id);
     return {
-      reopened: true,
-      assignment_id,
-      note: "All submissions were discarded and the test is now unpublished for editing.",
+      pending_confirmation: true,
+      kind: "reopen",
+      id: a.id,
+      name: a.title,
+      note: "Awaiting the teacher's confirmation in the app — nothing is discarded yet.",
     };
   },
 
@@ -1025,10 +1058,17 @@ const handlers = {
     return { assignment: { id: a.id, title: a.title, points: a.points }, submissions: rows };
   },
 
+  // Client-confirmed: a grade changes a student's record, so it is enforced
+  // behind an in-app dialog (not just a prompt instruction — a prompt-injected
+  // or misbehaving model can never grade silently). The actual write goes
+  // through PATCH /submissions/:id/grade when the teacher accepts.
   async grade_submission(user, { submission_id, grade, feedback }) {
     const { rows } = await query(
-      `SELECT s.id, a.course_id, a.points FROM submissions s
-       JOIN assignments a ON a.id = s.assignment_id WHERE s.id = $1`,
+      `SELECT s.id, a.course_id, a.points, a.title, u.name AS student_name
+       FROM submissions s
+       JOIN assignments a ON a.id = s.assignment_id
+       JOIN users u ON u.id = s.student_id
+       WHERE s.id = $1`,
       [submission_id]
     );
     const submission = rows[0];
@@ -1039,12 +1079,15 @@ const handlers = {
     if (!Number.isFinite(score) || score < 0 || score > submission.points) {
       throw new Error(`Grade must be a number between 0 and ${submission.points}.`);
     }
-    const { rows: updated } = await query(
-      `UPDATE submissions SET grade = $1, feedback = $2, graded_at = now()
-       WHERE id = $3 RETURNING id, grade, feedback`,
-      [score, feedback?.trim() || null, submission_id]
-    );
-    return { graded: true, submission: updated.rows[0] };
+    return {
+      pending_confirmation: true,
+      kind: "grade",
+      id: submission.id,
+      name: submission.student_name,
+      vars: { grade: score, points: submission.points, assignment: submission.title },
+      body: { grade: score, feedback: feedback?.trim() || undefined },
+      note: "Awaiting the teacher's confirmation in the app — the grade is NOT saved yet.",
+    };
   },
 
   async list_notifications(user, { unread_only } = {}) {
@@ -1077,8 +1120,33 @@ const handlers = {
   },
 };
 
+// Direct-write tools whose successful execution lands in the org audit trail
+// (confirmation-gated tools are audited by the REST route that finally runs).
+const AUDITED_WRITES = new Set([
+  "create_course",
+  "update_course",
+  "join_course",
+  "create_meeting",
+  "update_assignment",
+  "add_question",
+  "remove_question",
+  "attach_file_to_assignment",
+  "detach_file_from_assignment",
+  "add_file_link",
+  "submit_assignment",
+]);
+
 export async function executeTool(user, name, input) {
   const handler = handlers[name];
   if (!handler) throw new Error(`Unknown tool: ${name}`);
-  return handler(user, input || {});
+  const result = await handler(user, input || {});
+  if (AUDITED_WRITES.has(name) && !result?.pending_confirmation) {
+    // Keep the recorded input compact — instructions/bodies can be long.
+    const brief = {};
+    for (const [k, v] of Object.entries(input || {})) {
+      brief[k] = typeof v === "string" && v.length > 200 ? `${v.slice(0, 200)}…` : v;
+    }
+    audit(null, `ai.${name}`, { user, details: brief });
+  }
+  return result;
 }

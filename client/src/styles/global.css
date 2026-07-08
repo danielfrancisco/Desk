@@ -1,4 +1,9 @@
-:root {
+/* Theme tokens. settings.jsx stamps data-theme="light|dark" on <html> (the
+   user's per-account choice, with a "match device" option); every color the
+   app uses must come from a token here so both themes stay complete. */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
   --bg: #f3f5fa;
   --surface: #ffffff;
   --border: #e4e7f0;
@@ -13,14 +18,61 @@
   --brand-soft: color-mix(in srgb, var(--brand) 10%, transparent);
   --danger: #d83535;
   --success: #1d8a4e;
+  /* Status tints: soft backgrounds with their border/text companions. */
+  --info-soft: #e8f0fe;
+  --primary-soft: #eef1ff;
+  --success-soft: #e6f6ee;
+  --success-softer: #f0faf4;
+  --success-border: #bfe5cd;
+  --success-strong: #2e7d32;
+  --success-text: #1b5e20;
+  --danger-soft: #fdecec;
+  --danger-strong: #c62828;
+  --danger-text: #b71c1c;
+  --overlay: rgba(20, 26, 51, 0.4);
   --radius: 10px;
   --radius-lg: 16px;
   --shadow: 0 1px 2px rgba(20, 26, 51, 0.05), 0 2px 8px rgba(20, 26, 51, 0.06);
   --shadow-lg: 0 4px 12px rgba(20, 26, 51, 0.08), 0 16px 40px rgba(20, 26, 51, 0.12);
+  --shadow-pop: 0 10px 36px rgba(20, 26, 51, 0.22);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12141c;
+  --surface: #1b1f2c;
+  --border: #2b3044;
+  --text: #e7eaf4;
+  --text-muted: #9aa2ba;
+  /* Lighter primary so links and focus rings stay legible on dark surfaces;
+     --brand (bars/buttons, white text) keeps the admin's color as-is. */
+  --primary: #8ea2ff;
+  --primary-dark: #a9b6ff;
+  --danger: #ef6a6a;
+  --success: #3fbf7f;
+  --info-soft: #1f2c49;
+  --primary-soft: #232a4e;
+  --success-soft: #16311f;
+  --success-softer: #12271a;
+  --success-border: #2d5c3f;
+  --success-strong: #4caf7d;
+  --success-text: #9fdcb8;
+  --danger-soft: #3c2023;
+  --danger-strong: #e06767;
+  --danger-text: #ffb4ab;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 10px 36px rgba(0, 0, 0, 0.6);
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  /* Don't let mobile Safari inflate text on rotation. */
+  -webkit-text-size-adjust: 100%;
 }
 
 body {

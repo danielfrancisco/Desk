@@ -1,0 +1,44 @@
+# HTTPS termination with automatic Let's Encrypt certificates (Caddy).
+#
+# 1. Point your domain's DNS at this machine and open ports 80 + 443.
+# 2. In .env set:
+#      DOMAIN=desk.example.com
+#      CLIENT_ORIGIN=https://desk.example.com
+#      GOOGLE_REDIRECT_URI=https://desk.example.com/api/cloud/google/callback   (if using Drive)
+# 3. Run:
+#      docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#
+# Caddy obtains and renews certificates automatically and redirects HTTP→HTTPS.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command:
+      [
+        "caddy",
+        "reverse-proxy",
+        "--from",
+        "${DOMAIN:?Set DOMAIN in .env to your public hostname}",
+        "--to",
+        "client:80",
+      ]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - client
+
+  client:
+    # Only reachable through Caddy — drop the host port mapping.
+    ports: !reset []
+
+  server:
+    # Same: the API is reached through client's nginx, never directly.
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:

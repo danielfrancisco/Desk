@@ -29,7 +29,8 @@ export default function ProfileMenu({ onOpenSettings }) {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, [open]);
-
+  
+  
   return (
     <div className={styles.wrap} ref={ref}>
       <button

@@ -2,7 +2,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 26, 51, 0.4);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17,7 +17,7 @@
   overflow-y: auto;
   background: var(--surface);
   border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(20, 26, 51, 0.25);
+  box-shadow: var(--shadow-pop);
   padding: 1.5rem;
 }
 

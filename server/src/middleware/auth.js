@@ -4,7 +4,17 @@ import { query } from "../db.js";
 
 export function signToken(user) {
   return jwt.sign(
-    { sub: user.id, role: user.role, name: user.name, email: user.email, org: user.organization_id },
+    {
+      sub: user.id,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+      org: user.organization_id,
+      // Session revocation: requireAuth rejects the token once the user's
+      // token_version moves past this (password change, "log out everywhere",
+      // admin suspension all bump it).
+      tv: user.token_version ?? 0,
+    },
     config.jwtSecret,
     { expiresIn: "7d" }
   );
@@ -18,21 +28,39 @@ const userFromPayload = (payload) => ({
   organization_id: payload.org ?? null,
 });
 
-export function requireAuth(req, res, next) {
+// Verifies the JWT and then checks it against the live account: the token's
+// version must still match (revocation) and the account must exist and not be
+// suspended. One indexed primary-key lookup per request.
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: "Authentication required" });
+  let payload;
   try {
-    req.user = userFromPayload(jwt.verify(token, config.jwtSecret));
-    next();
+    payload = jwt.verify(token, config.jwtSecret);
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });
+  }
+  try {
+    const { rows } = await query("SELECT token_version, suspended_at FROM users WHERE id = $1", [
+      payload.sub,
+    ]);
+    const row = rows[0];
+    if (!row || row.suspended_at || row.token_version !== (payload.tv ?? 0)) {
+      return res.status(401).json({ error: "Session expired — please sign in again" });
+    }
+    req.user = userFromPayload(payload);
+    next();
+  } catch (err) {
+    next(err);
   }
 }
 
 // Like requireAuth but never rejects: populates req.user when a valid token is
 // present, otherwise leaves it undefined. For endpoints that are public but
 // tailor their response to the caller when signed in (e.g. per-org branding).
+// Deliberately stateless (no revocation lookup): it only ever gates
+// personalization of public data, never access.
 export function optionalAuth(req, _res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;

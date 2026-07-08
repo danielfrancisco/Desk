@@ -36,15 +36,15 @@
   border-radius: 999px;
 }
 .homework {
-  background: #e8f0fe;
+  background: var(--info-soft);
   color: var(--primary);
 }
 .test {
-  background: #fdecec;
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .activity {
-  background: #e6f6ee;
+  background: var(--success-soft);
   color: var(--success);
 }
 
@@ -106,8 +106,8 @@
 }
 
 .gradeCard {
-  background: #f0faf4;
-  border: 1px solid #bfe5cd;
+  background: var(--success-softer);
+  border: 1px solid var(--success-border);
   border-radius: var(--radius);
   padding: 1.25rem;
   margin-top: 1rem;
@@ -142,7 +142,7 @@
 
 .gradedBadge {
   margin-left: auto;
-  background: #e6f6ee;
+  background: var(--success-soft);
   color: var(--success);
   font-size: 0.75rem;
   font-weight: 700;
@@ -194,7 +194,7 @@
   background: none;
   border: none;
   padding: 0;
-  color: #b00020;
+  color: var(--danger);
   font-size: 0.8rem;
   cursor: pointer;
 }
@@ -243,7 +243,7 @@
   gap: 0.6rem;
 }
 .publishedBadge {
-  background: #e6f6ee;
+  background: var(--success-soft);
   color: var(--success);
   font-size: 0.75rem;
   font-weight: 700;
@@ -365,14 +365,14 @@
   cursor: pointer;
 }
 .optCorrect {
-  border-color: #2e7d32;
-  background: #e7f6ea;
-  color: #1b5e20;
+  border-color: var(--success-strong);
+  background: var(--success-soft);
+  color: var(--success-text);
 }
 .optWrong {
-  border-color: #c62828;
-  background: #fdecea;
-  color: #b71c1c;
+  border-color: var(--danger-strong);
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 .mark {
   font-weight: 800;
@@ -382,8 +382,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
-  background: #f0faf4;
-  border: 1px solid #bfe5cd;
+  background: var(--success-softer);
+  border: 1px solid var(--success-border);
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
@@ -494,14 +494,14 @@
   line-height: 1;
 }
 .markRightOn {
-  background: #e7f6ea;
-  border-color: #2e7d32;
-  color: #1b5e20;
+  background: var(--success-soft);
+  border-color: var(--success-strong);
+  color: var(--success-text);
 }
 .markWrongOn {
-  background: #fdecea;
-  border-color: #c62828;
-  color: #b71c1c;
+  background: var(--danger-soft);
+  border-color: var(--danger-strong);
+  color: var(--danger-text);
 }
 .feedbackInput {
   width: 100%;

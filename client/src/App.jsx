@@ -9,6 +9,7 @@ import Subscribe from "./pages/Subscribe.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Profile from "./pages/Profile.jsx";
 import Admin from "./pages/Admin.jsx";
+import ActivityLog from "./pages/ActivityLog.jsx";
 import Course from "./pages/Course.jsx";
 import Assignment from "./pages/Assignment.jsx";
 import FileDownload from "./pages/FileDownload.jsx";
@@ -42,6 +43,7 @@ export default function App() {
       <Route path="/subscribe" element={<Subscribe />} />
       <Route path="/" element={<Gate />}>
         <Route index element={<Home />} />
+        <Route path="activity" element={<ActivityLog />} />
         <Route path="me" element={<Profile />} />
         <Route path="courses/:courseId" element={<Course />} />
         <Route path="assignments/:assignmentId" element={<Assignment />} />

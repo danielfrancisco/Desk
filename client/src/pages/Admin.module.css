@@ -1,5 +1,63 @@
 .page {
-  max-width: 640px;
+  max-width: 760px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.table td {
+  padding: 0.5rem 0.6rem 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.table tr:last-child td {
+  border-bottom: none;
+}
+
+.cellSub {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.youTag {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.suspendedRow {
+  opacity: 0.6;
+}
+.suspendedTag {
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.actionsCell {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.resetBox {
+  margin-top: 0.75rem;
+  padding: 0.6rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+.resetLink {
+  font-size: 0.78rem;
+  word-break: break-all;
+  flex: 1;
+  min-width: 200px;
 }
 
 .sub {

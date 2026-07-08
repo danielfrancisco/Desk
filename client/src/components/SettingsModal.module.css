@@ -1,7 +1,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 26, 51, 0.4);
+  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,7 +14,7 @@
   max-width: 460px;
   background: var(--surface);
   border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(20, 26, 51, 0.2);
+  box-shadow: var(--shadow-pop);
   padding: 1.5rem;
 }
 
@@ -47,6 +47,11 @@
 
 .select {
   max-width: 200px;
+  cursor: pointer;
+}
+
+.selectOption{
+  cursor: pointer;
 }
 
 .subRow {

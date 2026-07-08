@@ -1,10 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, downloadFile } from "../api.js";
+import { api, getToken, downloadFile } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { useT } from "../settings.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import styles from "./Assistant.module.css";
+
+// Only app-relative or http(s) links are rendered as links — anything else a
+// (possibly prompt-injected) model produces, e.g. javascript: URLs, is shown
+// as plain text.
+function safeHref(url) {
+  if (url.startsWith("/")) return { internal: true, url };
+  try {
+    const u = new URL(url);
+    if (u.protocol === "http:" || u.protocol === "https:") return { internal: false, url: u.toString() };
+  } catch {
+    /* not a URL */
+  }
+  return null;
+}
 
 // Minimal renderer for the assistant's replies: paragraphs, **bold**,
 // and [label](url) links. Internal links (/files/123 …) use the router.
@@ -17,14 +31,19 @@ function renderInline(text, keyBase) {
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) parts.push(text.slice(last, m.index));
     if (m[1] !== undefined) {
-      const [label, url] = [m[1], m[2]];
-      parts.push(
-        url.startsWith("/") ? (
-          <Link key={`${keyBase}-${i}`} to={url}>{label}</Link>
-        ) : (
-          <a key={`${keyBase}-${i}`} href={url} target="_blank" rel="noreferrer">{label}</a>
-        )
-      );
+      const label = m[1];
+      const safe = safeHref(m[2]);
+      if (!safe) {
+        parts.push(label);
+      } else if (safe.internal) {
+        parts.push(
+          <Link key={`${keyBase}-${i}`} to={safe.url}>{label}</Link>
+        );
+      } else {
+        parts.push(
+          <a key={`${keyBase}-${i}`} href={safe.url} target="_blank" rel="noreferrer">{label}</a>
+        );
+      }
     } else {
       parts.push(<strong key={`${keyBase}-${i}`}>{m[3]}</strong>);
     }
@@ -35,13 +54,33 @@ function renderInline(text, keyBase) {
   return parts;
 }
 
+const humanizeTool = (name) => name.replace(/_/g, " ");
+
 function Message({ msg }) {
+  if (msg.role === "user") {
+    return (
+      <div className={styles.userMsg}>
+        {msg.content.split("\n").map((line, i) => (
+          <p key={i} className={styles.line}>{renderInline(line, i)}</p>
+        ))}
+      </div>
+    );
+  }
+  if (!msg.content && !msg.chips?.length) return null;
   return (
-    <div className={msg.role === "user" ? styles.userMsg : styles.botMsg}>
+    <div className={styles.botMsg}>
+      {msg.chips?.length > 0 && (
+        <div className={styles.chips}>
+          {msg.chips.map((c, i) => (
+            <span key={i} className={c.ok === false ? styles.chipError : styles.chip}>
+              {c.ok === undefined ? <span className={styles.chipSpinner} /> : c.ok ? "✓" : "✕"}{" "}
+              {humanizeTool(c.tool)}
+            </span>
+          ))}
+        </div>
+      )}
       {msg.content.split("\n").map((line, i) => (
-        <p key={i} className={styles.line}>
-          {renderInline(line, i)}
-        </p>
+        <p key={i} className={styles.line}>{renderInline(line, i)}</p>
       ))}
     </div>
   );
@@ -79,13 +118,50 @@ function downloadsFromActions(actions) {
     .map((a) => a.input.file_id);
 }
 
-// Delete tools don't delete on call — they ask the user to confirm in-app. Each
-// kind maps to its dialog strings and the DELETE endpoint the confirm fires.
-const DELETE_KINDS = {
-  course: { titleKey: "delete_course", msgKey: "confirm_delete_course", doneKey: "course_deleted", path: "courses", typeName: true, goHome: true },
-  assignment: { titleKey: "delete_assignment", msgKey: "confirm_delete_assignment", doneKey: "assignment_deleted", path: "assignments" },
-  file: { titleKey: "delete_file", msgKey: "confirm_delete_file", doneKey: "file_deleted", path: "files" },
+// Sensitive tools don't act when called — they open one of these dialogs, and
+// the confirmed action goes through the same REST endpoint the buttons use.
+const CONFIRM_KINDS = {
+  course: { titleKey: "delete_course", msgKey: "confirm_delete_course", doneKey: "course_deleted", method: "delete", path: (id) => `/courses/${id}`, danger: true, typeName: true, goHome: true },
+  assignment: { titleKey: "delete_assignment", msgKey: "confirm_delete_assignment", doneKey: "assignment_deleted", method: "delete", path: (id) => `/assignments/${id}`, danger: true },
+  file: { titleKey: "delete_file", msgKey: "confirm_delete_file", doneKey: "file_deleted", method: "delete", path: (id) => `/files/${id}`, danger: true },
+  grade: { titleKey: "confirm_grade_title", msgKey: "confirm_grade_msg", doneKey: "grade_saved", method: "patch", path: (id) => `/submissions/${id}/grade` },
+  publish: { titleKey: "publish_title", msgKey: "confirm_publish_msg", doneKey: "test_published", method: "patch", path: (id) => `/assignments/${id}/publish` },
+  unpublish: { titleKey: "unpublish_title", msgKey: "confirm_unpublish_msg", doneKey: "test_unpublished", method: "patch", path: (id) => `/assignments/${id}/publish` },
+  reopen: { titleKey: "reopen_title", msgKey: "confirm_reopen_msg", doneKey: "test_reopened", method: "post", path: (id) => `/assignments/${id}/reopen`, danger: true },
+  // For these two, `id` is the course id — the write is a create under it.
+  announce: { titleKey: "confirm_announce_title", msgKey: "confirm_announce_msg", doneKey: "announcement_posted", method: "post", path: (id) => `/courses/${id}/announcements` },
+  create_assignment: { titleKey: "confirm_create_assignment_title", msgKey: "confirm_create_assignment_msg", doneKey: "assignment_created", method: "post", path: (id) => `/courses/${id}/assignments` },
 };
+
+// Reads the /api/ai/chat SSE stream, invoking on(event, data) per frame.
+async function readSse(res, on) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sep;
+    while ((sep = buffer.indexOf("\n\n")) !== -1) {
+      const frame = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      let event = "message";
+      let data = "";
+      for (const line of frame.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (data) {
+        try {
+          on(event, JSON.parse(data));
+        } catch {
+          /* malformed frame — skip */
+        }
+      }
+    }
+  }
+}
 
 export default function Assistant() {
   const t = useT();
@@ -96,7 +172,7 @@ export default function Assistant() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState(null); // { kind, id, name } pending deletion
+  const [pendingConfirm, setPendingConfirm] = useState(null); // { kind, id, name, vars, body }
   const scrollRef = useRef(null);
   const panelRef = useRef(null);
   const fabRef = useRef(null);
@@ -132,31 +208,68 @@ export default function Assistant() {
   // assistant deliberately can't touch — so it isn't offered to them at all.
   if (!enabled || user?.role === "admin") return null;
 
+  // Updates the assistant message currently being streamed (always the last).
+  const patchLast = (fn) =>
+    setMessages((all) => {
+      const next = all.slice();
+      next[next.length - 1] = fn(next[next.length - 1]);
+      return next;
+    });
+
   const send = async (e) => {
     e.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
-    const next = [...messages, { role: "user", content: text }];
-    setMessages(next);
+    // Only user/assistant text goes to the server; chips are client-side UI.
+    const history = [...messages.map(({ role, content }) => ({ role, content })), { role: "user", content: text }];
+    setMessages([...messages, { role: "user", content: text }, { role: "assistant", content: "", chips: [] }]);
     setInput("");
     setBusy(true);
     try {
-      const d = await api.post("/ai/chat", { messages: next });
-      setMessages([...next, { role: "assistant", content: d.reply }]);
-      for (const fileId of downloadsFromActions(d.actions)) {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history }),
+      });
+      if (!res.ok || !res.headers.get("content-type")?.includes("text/event-stream")) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || `Request failed (${res.status})`);
+      }
+      let finalActions = [];
+      let failed = null;
+      await readSse(res, (event, data) => {
+        if (event === "text") {
+          patchLast((m) => ({ ...m, content: m.content + data.delta }));
+        } else if (event === "action_start") {
+          patchLast((m) => ({ ...m, chips: [...m.chips, { tool: data.tool }] }));
+        } else if (event === "action") {
+          patchLast((m) => {
+            const chips = m.chips.slice();
+            const idx = chips.findIndex((c) => c.tool === data.tool && c.ok === undefined);
+            if (idx !== -1) chips[idx] = { ...chips[idx], ok: data.ok };
+            return { ...m, chips };
+          });
+        } else if (event === "done") {
+          finalActions = data.actions || [];
+        } else if (event === "error") {
+          failed = data.message;
+        }
+      });
+      if (failed) throw new Error(failed);
+      for (const fileId of downloadsFromActions(finalActions)) {
         downloadFile(fileId).catch(() => {});
       }
-      // A delete tool call doesn't delete — it asks us to confirm in-app. The
-      // server surfaces the target as `confirm` ({ kind, id, name }).
-      const confirm = (d.actions || []).find((a) => a.confirm)?.confirm;
-      if (confirm && DELETE_KINDS[confirm.kind]) setPendingConfirm(confirm);
-      const dest = navPathFromActions(d.actions);
+      // A sensitive tool call doesn't act — it asks us to confirm in-app. The
+      // server surfaces the target as `confirm` ({ kind, id, name, vars, body }).
+      const confirm = finalActions.find((a) => a.confirm)?.confirm;
+      if (confirm && CONFIRM_KINDS[confirm.kind]) setPendingConfirm(confirm);
+      const dest = navPathFromActions(finalActions);
       if (dest) navigate(dest);
     } catch (err) {
-      setMessages([
-        ...next,
-        { role: "assistant", content: `Sorry — ${err.message}` },
-      ]);
+      patchLast((m) => ({
+        ...m,
+        content: m.content ? `${m.content}\n\nSorry — ${err.message}` : `Sorry — ${err.message}`,
+      }));
     } finally {
       setBusy(false);
     }
@@ -203,18 +316,18 @@ export default function Assistant() {
         {open ? "×" : "✦"}
       </button>
 
-      {pendingConfirm && DELETE_KINDS[pendingConfirm.kind] && (() => {
-        const cfg = DELETE_KINDS[pendingConfirm.kind];
+      {pendingConfirm && CONFIRM_KINDS[pendingConfirm.kind] && (() => {
+        const cfg = CONFIRM_KINDS[pendingConfirm.kind];
         return (
           <ConfirmDialog
             title={t(cfg.titleKey)}
-            message={t(cfg.msgKey, { name: pendingConfirm.name })}
+            message={t(cfg.msgKey, { name: pendingConfirm.name, ...(pendingConfirm.vars || {}) })}
             confirmLabel={t(cfg.titleKey)}
-            danger
+            danger={Boolean(cfg.danger)}
             confirmPhrase={cfg.typeName ? pendingConfirm.name : undefined}
             phrasePrompt={cfg.typeName ? t("confirm_delete_course_name", { name: pendingConfirm.name }) : undefined}
             onConfirm={async () => {
-              await api.delete(`/${cfg.path}/${pendingConfirm.id}`);
+              await api[cfg.method](cfg.path(pendingConfirm.id), pendingConfirm.body);
               setPendingConfirm(null);
               setMessages((m) => [...m, { role: "assistant", content: t(cfg.doneKey) }]);
               if (cfg.goHome) navigate("/");

@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { api, downloadFile, fileObjectUrl } from "../api.js";
 import { useSettings } from "../settings.jsx";
-import { fmtDate, fmtScore } from "../i18n.js";
+import { fmtDate } from "../i18n.js";
+import { formatGrade } from "../grading.js";
 import CloudImport from "../components/CloudImport.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Modal from "../components/Modal.jsx";
@@ -20,7 +21,7 @@ const fmtSize = (bytes) => {
 };
 
 function Assignments({ courseId, isTeacher }) {
-  const { t, lang } = useSettings();
+  const { t, lang, gradingScheme } = useSettings();
   const [items, setItems] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ title: "", instructions: "", type: "homework", points: 100, due_at: "" });
@@ -89,7 +90,7 @@ function Assignments({ courseId, isTeacher }) {
               {!isTeacher && a.submitted && (
                 a.grade != null ? (
                   <span className={styles.submitted}>
-                    {" "}· {t("graded")}: {fmtScore(a.grade)}/{a.points}
+                    {" "}· {t("graded")}: {formatGrade(a.grade, a.points, gradingScheme)}
                   </span>
                 ) : (
                   <span className={styles.awaiting}> · {t("submitted_awaiting")}</span>
@@ -181,18 +182,20 @@ function Files({ courseId, isTeacher }) {
   return (
     <div>
       {/* Adding files (upload, link, cloud import) is teacher-only; students
-          browse, search and download. The controls live in a popup opened by
-          the Upload button so they don't clutter the file list. */}
+          browse, search and download. Cloud import stays visible inline —
+          it's a headline feature — while the device-upload and link forms
+          live in a popup opened by the Upload button. */}
+      {isTeacher && (
+        <CloudImport
+          courseId={courseId}
+          returnTo={`${window.location.pathname}?tab=files`}
+          onImported={() => load(q)}
+        />
+      )}
       {isTeacher && <UploadButton onClick={() => setShowUpload(true)} />}
       {isTeacher && showUpload && (
         <Modal title={t("add_files")} onClose={() => setShowUpload(false)}>
           <div className={styles.addFiles}>
-            <CloudImport
-              courseId={courseId}
-              returnTo={`${window.location.pathname}?tab=files`}
-              onImported={() => { setShowUpload(false); load(q); }}
-            />
-
             <form className={styles.stackForm} onSubmit={uploadFile}>
               <span className={styles.addLabel}>{t("upload_file_label")}</span>
               <div className={styles.formRow}>
@@ -385,17 +388,19 @@ function ClassContent({ courseId, isTeacher }) {
   return (
     <div>
       <p className={styles.contentHint}>{t("content_hint")}</p>
-      {/* Upload controls (device + cloud) live in a popup behind the Upload
-          button, keeping the content grid uncluttered. */}
+      {/* Cloud import stays visible inline; the device-upload form lives in a
+          popup behind the Upload button, keeping the content grid uncluttered. */}
+      {isTeacher && (
+        <CloudImport
+          courseId={courseId}
+          kind="material"
+          returnTo={`${window.location.pathname}?tab=content`}
+          onImported={() => load()}
+        />
+      )}
       {isTeacher && <UploadButton onClick={() => setShowUpload(true)} />}
       {isTeacher && showUpload && (
         <Modal title={t("upload_material_label")} onClose={() => setShowUpload(false)}>
-          <CloudImport
-            courseId={courseId}
-            kind="material"
-            returnTo={`${window.location.pathname}?tab=content`}
-            onImported={() => { setShowUpload(false); load(); }}
-          />
           <form className={styles.stackForm} onSubmit={upload}>
             <span className={styles.addLabel}>{t("upload_material_label")}</span>
             <div className={styles.formRow}>

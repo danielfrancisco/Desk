@@ -78,6 +78,7 @@ export default function Landing() {
             {price}
             <span className={styles.perMonth}>{t("per_month")}</span>
           </p>
+          <p className={styles.billedNote}>{t("billed_to_org")}</p>
           <ul className={styles.planList}>
             <li>{t("plan_feat1")}</li>
             <li>{t("plan_feat2")}</li>

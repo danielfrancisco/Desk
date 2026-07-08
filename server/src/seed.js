@@ -16,31 +16,32 @@ export async function seedIfEmpty() {
   const hash = await bcrypt.hash("password123", 10);
 
   // All demo accounts live in one demo organization (tenant). Students can
-  // self-register into it with the DEMOSCHOOL code.
+  // self-register into it with the DEMOSCHOOL code. The org comes with a
+  // long-lived subscription so the seeded experience never hits the paywall.
   const org = (
     await query(
-      "INSERT INTO organizations (name, join_code) VALUES ('Demo School', 'DEMOSCHOOL') RETURNING id"
+      `INSERT INTO organizations (name, join_code, subscription_status, subscription_ends_at)
+       VALUES ('Demo School', 'DEMOSCHOOL', 'active', now() + interval '10 years') RETURNING id`
     )
   ).rows[0];
 
-  // Demo accounts come pre-subscribed so the seeded experience skips the paywall.
   const teacher = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
-       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher', 'active', $2) RETURNING id`,
+      `INSERT INTO users (name, email, password_hash, role, organization_id)
+       VALUES ('Tessa Teacher', 'teacher@demo.test', $1, 'teacher', $2) RETURNING id`,
       [hash, org.id]
     )
   ).rows[0];
   const student = (
     await query(
-      `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
-       VALUES ('Sam Student', 'student@demo.test', $1, 'student', 'active', $2) RETURNING id`,
+      `INSERT INTO users (name, email, password_hash, role, organization_id)
+       VALUES ('Sam Student', 'student@demo.test', $1, 'student', $2) RETURNING id`,
       [hash, org.id]
     )
   ).rows[0];
   await query(
-    `INSERT INTO users (name, email, password_hash, role, subscription_status, organization_id)
-     VALUES ('Ada Admin', 'admin@demo.test', $1, 'admin', 'active', $2)`,
+    `INSERT INTO users (name, email, password_hash, role, organization_id)
+     VALUES ('Ada Admin', 'admin@demo.test', $1, 'admin', $2)`,
     [hash, org.id]
   );
 
