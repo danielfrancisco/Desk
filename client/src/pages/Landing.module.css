@@ -32,10 +32,10 @@
 
 .langSwitch {
   display: flex;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--lang-off);
   
 }
 .lang,
@@ -44,12 +44,17 @@
   padding: 0.3rem 0.6rem;
   font-size: 0.8rem;
   font-weight: 600;
+  
   background: transparent;
+  color: var(--text-muted);
+}
+.lang:hover {
+  
   color: var(--text);
 }
 .langActive {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--lang-active);
+  color: var(--primary);
 }
 
 .loginLink {

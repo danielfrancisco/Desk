@@ -21,6 +21,7 @@ export default function Landing() {
               <button
                 key={code}
                 className={settings.language === code ? styles.langActive : styles.lang}
+                aria-pressed={settings.language === code}
                 onClick={() => update({ language: code })}
               >
                 {code.toUpperCase()}

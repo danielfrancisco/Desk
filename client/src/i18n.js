@@ -116,7 +116,7 @@ export const dict = {
     create_org_btn: "Create account",
     switch_to_register: "New here? Create an account",
     switch_to_login: "Already have an account? Log in",
-    org_name: "Institution Name name",
+    org_name: "Institution Name",
     invited_to_org: "You're joining  as a {role}.",
 
     // password recovery
@@ -371,7 +371,7 @@ export const dict = {
       "Courses, assignments, tests, grades, files and announcements for teachers and students.",
     feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Just ask 'find the syllabus and download the physics files' and watch it get done.",
+      "Not a chatbot. Just say what you need and watch it get done from deploying lesson materials to instantly mapping out a learning path.",
     feat3_title: "Built to help you, not to stress you out",
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
@@ -556,7 +556,7 @@ export const dict = {
     create_org_btn: "Crear organización",
     switch_to_register: "¿Eres nuevo? Crea una cuenta",
     switch_to_login: "¿Ya tienes cuenta? Inicia sesión",
-    org_name: "Nombre de la organización",
+    org_name: "Nombre de la institución",
     invited_to_org: "Te unes a {org} como {role}.",
 
     // password recovery
@@ -805,7 +805,7 @@ export const dict = {
       "Cursos, trabajos, exámenes, notas, archivos y anuncios para profesores y estudiantes.",
     feat2_title: "Un asistente que toma acción",
     feat2_body:
-      "No es un chatbot. Solo pídele 'busca el temario y descarga los archivos de física' y mira cómo lo hace.",
+      "No es un chatbot. Solo di lo que necesitas y listo: desde publicar materiales de estudio hasta trazar al instante una ruta de aprendizaje.",
     feat3_title: "Hecho para ayudarte, no para estresarte",
     feat3_body:
       "Sin manuales ni menús que memorizar. Habla con tu asistente y concentrate en enseñar y aprender.",
