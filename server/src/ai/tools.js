@@ -76,6 +76,21 @@ export const toolDefinitions = [
     },
   },
   {
+    name: "get_my_learning_evidence",
+    description:
+      "Get the current student's own graded learning evidence for a personalized learning plan. Returns graded assignments and tests only: scores, teacher feedback, and — for graded tests — the student's answer and whether it was correct for each question. It never returns another student's work, ungraded work, unpublished test content, or answer keys. Call this whenever a student asks what to study, how to improve, for a study/learning plan, or for a personalized learning path. If has_graded_work is false, be explicit that there is not enough assessment evidence yet and give a provisional starter strategy instead.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: {
+          type: "integer",
+          description: "Restrict the evidence to one of the student's courses. Omit for all of their courses.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "list_announcements",
     description: "List recent announcements in a course.",
     input_schema: {
@@ -597,6 +612,123 @@ const handlers = {
       params
     );
     return rows;
+  },
+
+  async get_my_learning_evidence(user, { course_id } = {}) {
+    if (user.role !== "student") {
+      throw new Error("Personal learning evidence is available only to students for their own work.");
+    }
+    if (course_id) await assertCourseAccess(user, course_id);
+
+    const params = [user.id];
+    let courseFilter = "";
+    if (course_id) {
+      params.push(course_id);
+      courseFilter = "AND a.course_id = $2";
+    }
+    const { rows } = await query(
+      `SELECT s.id AS submission_id, s.assignment_id, s.grade, s.feedback,
+              s.graded_at, s.answers, s.marks, s.scores,
+              a.course_id, a.title, a.instructions, a.type, a.points,
+              c.name AS course_name
+       FROM submissions s
+       JOIN assignments a ON a.id = s.assignment_id
+       JOIN courses c ON c.id = a.course_id
+       JOIN enrollments e ON e.course_id = a.course_id AND e.user_id = s.student_id
+       WHERE s.student_id = $1 AND s.graded_at IS NOT NULL
+         AND (a.type <> 'test' OR a.published)
+         ${courseFilter}
+       ORDER BY s.graded_at DESC
+       LIMIT 30`,
+      params
+    );
+
+    const testIds = rows.filter((r) => r.type === "test").map((r) => r.assignment_id);
+    let questionsByAssignment = new Map();
+    if (testIds.length) {
+      const questionResult = await query(
+        `SELECT id, assignment_id, prompt, type, options, correct_index, position
+         FROM questions
+         WHERE assignment_id = ANY($1::int[])
+         ORDER BY assignment_id, position, id`,
+        [testIds]
+      );
+      questionsByAssignment = questionResult.rows.reduce((map, question) => {
+        const current = map.get(question.assignment_id) || [];
+        current.push(question);
+        map.set(question.assignment_id, current);
+        return map;
+      }, new Map());
+    }
+
+    const valueFor = (record, questionId) =>
+      record && typeof record === "object"
+        ? record[questionId] ?? record[String(questionId)]
+        : undefined;
+    const cleanText = (value, max) =>
+      typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+    const assessments = rows.map((row) => {
+      const grade = row.grade == null ? null : Number(row.grade);
+      const points = Number(row.points);
+      const assessment = {
+        submission_id: row.submission_id,
+        assignment_id: row.assignment_id,
+        course_id: row.course_id,
+        course_name: row.course_name,
+        title: row.title,
+        type: row.type,
+        instructions: cleanText(row.instructions, 2_000),
+        grade,
+        points,
+        percentage:
+          grade != null && Number.isFinite(points) && points > 0
+            ? Math.round((grade / points) * 1_000) / 10
+            : null,
+        feedback: cleanText(row.feedback, 2_000) || null,
+        graded_at: row.graded_at,
+      };
+      if (row.type !== "test") return assessment;
+
+      assessment.questions = (questionsByAssignment.get(row.assignment_id) || []).map((question) => {
+        const answer = valueFor(row.answers, question.id);
+        const recordedMark = valueFor(row.marks, question.id);
+        const correct =
+          typeof recordedMark === "boolean"
+            ? recordedMark
+            : question.type === "choice" && Number.isInteger(answer)
+              ? answer === question.correct_index
+              : null;
+        const rawScore = valueFor(row.scores, question.id);
+        const selectedAnswer =
+          question.type === "choice"
+            ? Array.isArray(question.options) && Number.isInteger(answer)
+              ? question.options[answer] ?? null
+              : null
+            : cleanText(answer, 2_000) || null;
+        return {
+          question_id: question.id,
+          prompt: cleanText(question.prompt, 2_000),
+          response: selectedAnswer,
+          correct,
+          score: rawScore != null && Number.isFinite(Number(rawScore)) ? Number(rawScore) : null,
+        };
+      });
+      return assessment;
+    });
+
+    return {
+      has_graded_work: assessments.length > 0,
+      graded_assessment_count: assessments.length,
+      scope: course_id ? { course_id } : { all_courses: true },
+      assessments,
+      ...(assessments.length === 0
+        ? {
+            guidance:
+              "No graded assignments or tests are available yet. Build a provisional starter plan from the student's current course context and evidence-based learning strategies; do not claim identified strengths or weaknesses.",
+          }
+        : {}),
+    };
   },
 
   async list_announcements(user, { course_id }) {

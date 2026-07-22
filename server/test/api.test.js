@@ -180,6 +180,7 @@ test("tenants are isolated: org B can't see or join org A content", async () => 
 // ------------------------------------------------- assignments & test safety
 
 let testAssignmentId;
+let testQuestionId;
 let homeworkId;
 
 test("unpublished tests are invisible to students — list and direct id", async () => {
@@ -212,6 +213,7 @@ test("publishing requires questions; once published the student can see it", asy
     { token: teacher.token }
   );
   assert.equal(q.status, 201);
+  testQuestionId = q.data.questions[0].id;
 
   const pub = await patch(`/assignments/${testAssignmentId}/publish`, { published: true }, { token: teacher.token });
   assert.equal(pub.status, 200);
@@ -262,6 +264,26 @@ test("homework: student submits, teacher grades, grade lands in the audit log", 
   );
 });
 
+test("graded tests retain question-level evidence for the student's learning plan", async () => {
+  const sub = await post(
+    `/assignments/${testAssignmentId}/submissions`,
+    { answers: { [testQuestionId]: 0 } },
+    { token: student.token }
+  );
+  assert.equal(sub.status, 201);
+
+  const graded = await patch(
+    `/submissions/${sub.data.submission.id}/grade`,
+    {
+      grade: 0,
+      feedback: "Review basic addition",
+      marks: { [testQuestionId]: false },
+    },
+    { token: teacher.token }
+  );
+  assert.equal(graded.status, 200);
+});
+
 // --------------------------------------------------------------- AI toolset
 
 test("assistant tools enforce the same data rules (in-process)", async () => {
@@ -277,6 +299,46 @@ test("assistant tools enforce the same data rules (in-process)", async () => {
 
   const studentUser = { ...student.user, organization_id: student.user.organization.id };
   const teacherUser = { ...teacher.user, organization_id: teacher.user.organization.id };
+
+  const evidence = await executeTool(studentUser, "get_my_learning_evidence", {
+    course_id: courseId,
+  });
+  assert.equal(evidence.has_graded_work, true);
+  assert.equal(evidence.graded_assessment_count, 2);
+  const testEvidence = evidence.assessments.find((a) => a.assignment_id === testAssignmentId);
+  assert.equal(testEvidence.type, "test");
+  assert.equal(testEvidence.feedback, "Review basic addition");
+  assert.equal(testEvidence.questions.length, 1);
+  assert.equal(testEvidence.questions[0].prompt, "2+2?");
+  assert.equal(testEvidence.questions[0].response, "3");
+  assert.equal(testEvidence.questions[0].correct, false);
+  assert.equal(testEvidence.questions[0].correct_index, undefined, "answer key is never returned");
+
+  await assert.rejects(
+    () => executeTool(teacherUser, "get_my_learning_evidence", { course_id: courseId }),
+    /only to students/i,
+    "teachers cannot use the self-only evidence tool to inspect a student"
+  );
+
+  const newcomer = await newStudent(orgA.token, "Nora Newcomer");
+  const course = await dbq("SELECT code FROM courses WHERE id = $1", [courseId]);
+  const joined = await post(
+    "/courses/join",
+    { code: course.rows[0].code },
+    { token: newcomer.token }
+  );
+  assert.equal(joined.status, 200);
+  const newcomerUser = {
+    ...newcomer.user,
+    organization_id: newcomer.user.organization.id,
+  };
+  const newcomerEvidence = await executeTool(newcomerUser, "get_my_learning_evidence", {
+    course_id: courseId,
+  });
+  assert.equal(newcomerEvidence.has_graded_work, false);
+  assert.equal(newcomerEvidence.graded_assessment_count, 0);
+  assert.deepEqual(newcomerEvidence.assessments, []);
+  assert.match(newcomerEvidence.guidance, /provisional starter plan/i);
 
   const listed = await executeTool(studentUser, "list_assignments", { course_id: courseId });
   assert.ok(!listed.some((a) => a.id === finalId), "unpublished test hidden from the student tool");

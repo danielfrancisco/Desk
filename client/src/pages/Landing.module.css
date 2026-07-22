@@ -54,7 +54,7 @@
 }
 .langActive {
   background: var(--lang-active);
-  color: var(--primary);
+  color: var(--lang-active-font);
 }
 
 .loginLink {

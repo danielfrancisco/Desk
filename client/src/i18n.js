@@ -371,7 +371,7 @@ export const dict = {
       "Courses, assignments, tests, grades, files and announcements for teachers and students.",
     feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Just say what you need and watch it get done from deploying lesson materials to instantly mapping out a learning path.",
+      "Not a chatbot. Just say what you need and watch it get done. from deploying lesson materials to instantly mapping out a learning path.",
     feat3_title: "Built to help you, not to stress you out",
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",

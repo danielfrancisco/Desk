@@ -8,6 +8,7 @@
   --surface: #ffffff;
   --lang-off: #eef1ff;
   --lang-active: #ffffff;
+  --lang-active-font:  #1d2333;
   --border: #e4e7f0;
   --text: #1d2333;
   --text-muted: #667085;
@@ -45,6 +46,7 @@
   --surface: #1b1f2c;
   --lang-off: #1b1f2c;
   --lang-active: #232a4e;
+  --lang-active-font:  #8ea2ff;
   --border: #2b3044;
   --text: #e7eaf4;
   --text-muted: #9aa2ba;

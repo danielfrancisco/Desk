@@ -56,7 +56,14 @@
   padding: 0.5rem 1rem;
   font-weight: 600;
   margin-bottom: 0.75rem;
+  
 }
+
+.createAssignmentBtn {
+    width: 100%;
+    max-width: 500px;
+    align-self: center;
+  }
 
 .primaryBtn:hover {
   background: var(--brand-dark);

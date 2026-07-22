@@ -21,6 +21,7 @@ const fmtSize = (bytes) => {
 };
 
 function Assignments({ courseId, isTeacher }) {
+  const navigate = useNavigate();
   const { t, lang, gradingScheme } = useSettings();
   const [items, setItems] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -39,13 +40,17 @@ function Assignments({ courseId, isTeacher }) {
     e.preventDefault();
     setError("");
     try {
-      await api.post(`/courses/${courseId}/assignments`, {
+      const { assignment } = await api.post(`/courses/${courseId}/assignments`, {
         ...form,
         points: Number(form.points),
         due_at: form.due_at ? new Date(form.due_at).toISOString() : null,
       });
       setShowForm(false);
       setForm({ title: "", instructions: "", type: "homework", points: 100, due_at: "" });
+      if (assignment.type === "test") {
+        navigate(`/assignments/${assignment.id}`);
+        return;
+      }
       load();
     } catch (err) {
       setError(err.message);
@@ -72,7 +77,7 @@ function Assignments({ courseId, isTeacher }) {
             <input type="number" min="1" placeholder={t("points_ph")} value={form.points} onChange={(e) => setForm({ ...form, points: e.target.value })} />
             <input type="datetime-local" value={form.due_at} onChange={(e) => setForm({ ...form, due_at: e.target.value })} />
           </div>
-          <button className={styles.primaryBtn}>{t("create")}</button>
+          <button className={`${styles.primaryBtn} ${styles.createAssignmentBtn}`}>{t("create")}</button>
         </form>
       )}
       {error && <p className={styles.error}>{error}</p>}
