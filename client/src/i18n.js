@@ -189,7 +189,8 @@ export const dict = {
     title_ph: "Title",
     instructions_ph: "Instructions",
     points_ph: "Points",
-    no_assignments: "No assignments yet.",
+    no_assignments: "No pending assignments",
+    no_assignments_hint: "Everything in this course is up to date.",
     no_due_date: "No due date",
     pts: "pts",
     grade: "Grade",
@@ -366,12 +367,71 @@ export const dict = {
       "Desk brings courses, homework, tests and files together with an AI assistant that does the clicking for you.",
     landing_cta: "Get started",
     landing_login: "Log in",
+    landing_nav_label: "Landing page",
+    landing_nav_demo: "Product",
+    landing_nav_features: "Features",
+    landing_demo_kicker: "See Desk in action",
+    landing_demo_title: "Ask once. Move the whole class forward.",
+    landing_demo_body:
+      "Desk’s assistant works across your courses, turning everyday requests into completed work while you stay in control.",
+    landing_demo_alt:
+      "Desk dashboard showing the assistant navigating to Biology 10 assignments and checking pending work",
+    landing_demo_workspace: "Teacher workspace",
+    landing_demo_courses: "Your courses",
+    landing_demo_new_course: "+ New course",
+    landing_demo_course1: "Biology 10",
+    landing_demo_course1_body: "Cell structure and living systems",
+    landing_demo_course2: "World History",
+    landing_demo_course2_body: "The Industrial Revolution",
+    landing_demo_course_meta: "Teacher: Maria Torres",
+    landing_demo_prompt:
+      "Check whether there are any pending assignments in Biology 10.",
+    landing_demo_prompt_lead: "…assignments in Biology ",
+    landing_demo_action1: "Opening Biology 10",
+    landing_demo_action2: "Viewing assignments",
+    landing_demo_reply: "I checked Biology 10. There are no pending assignments right now.",
+    landing_demo_overview: "Overview",
+    landing_demo_empty_title: "No pending assignments",
+    landing_demo_empty_body: "Everything in this course is up to date.",
+    landing_cap_kicker: "One connected workspace",
+    landing_cap_title: "The essentials, already working together.",
+    landing_cap_body:
+      "Everyday teaching and learning tools share the same context, so information stays organized and the assistant can actually help.",
+    landing_cap_courses_title: "Courses",
+    landing_cap_courses_body:
+      "Organize every class, its people and its learning materials in one clear home.",
+    landing_cap_assignments_title: "Assignments",
+    landing_cap_assignments_body:
+      "Create work, set deadlines and keep submissions connected to the right course.",
+    landing_cap_tests_title: "Tests",
+    landing_cap_tests_body:
+      "Create, publish and manage assessments without moving between disconnected tools.",
+    landing_cap_grades_title: "Grades",
+    landing_cap_grades_body:
+      "Review submissions, leave useful feedback and keep results easy to find.",
+    landing_cap_files_title: "Files",
+    landing_cap_files_body:
+      "Upload, organize, search and share course materials from one workspace.",
+    landing_cap_announcements_title: "Announcements",
+    landing_cap_announcements_body:
+      "Keep everyone informed with updates delivered in the context of their course.",
+    landing_benefits_kicker: "Why Desk",
+    landing_benefits_title: "Less managing. More teaching and learning.",
+    landing_pricing_kicker: "One plan",
+    landing_pricing_body:
+      "Every core learning tool and the Desk assistant, with straightforward institution billing.",
+    landing_final_title: "Ready to leave the busywork behind?",
+    landing_final_body:
+      "Bring your institution’s courses, materials and assignments together in Desk.",
+    landing_footer_body:
+      "A calmer, connected workspace for teaching, learning and getting things done.",
+    landing_footer_nav_label: "Landing page links",
     feat1_title: "Everything in one place",
     feat1_body:
       "Courses, assignments, tests, grades, files and announcements for teachers and students.",
     feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Just say what you need and watch it get done. from deploying lesson materials to instantly mapping out a learning path.",
+      "Not a chatbot. Just say what you need and watch it get done—from deploying lesson materials to instantly mapping out a learning path.",
     feat3_title: "Built to help you, not to stress you out",
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
@@ -627,7 +687,8 @@ export const dict = {
     title_ph: "Título",
     instructions_ph: "Instrucciones",
     points_ph: "Puntos",
-    no_assignments: "Aún no hay trabajos.",
+    no_assignments: "No hay trabajos pendientes",
+    no_assignments_hint: "Todo en este curso está al día.",
     no_due_date: "Sin fecha de entrega",
     pts: "pts",
     grade: "Nota",
@@ -797,9 +858,68 @@ export const dict = {
 
     landing_hero: "Enseña y aprende. Olvídate del trabajo tedioso.",
     landing_sub:
-      "Desk une cursos, tareas, exámenes y archivos con un asistente de IA que hace los clicks por ti.",
+      "Desk une cursos, tareas, exámenes y archivos con un asistente de IA que hace los clics por ti.",
     landing_cta: "Empezar",
     landing_login: "Iniciar sesión",
+    landing_nav_label: "Página de inicio",
+    landing_nav_demo: "Producto",
+    landing_nav_features: "Funciones",
+    landing_demo_kicker: "Desk en acción",
+    landing_demo_title: "Pídelo una vez. Haz avanzar a toda la clase.",
+    landing_demo_body:
+      "El asistente de Desk trabaja en todos tus cursos y convierte solicitudes cotidianas en trabajo terminado, siempre bajo tu control.",
+    landing_demo_alt:
+      "Panel de Desk mostrando al asistente navegando a las tareas de Biología 10 y revisando trabajos pendientes",
+    landing_demo_workspace: "Espacio del profesor",
+    landing_demo_courses: "Tus cursos",
+    landing_demo_new_course: "+ Nuevo curso",
+    landing_demo_course1: "Biología 10",
+    landing_demo_course1_body: "Estructura celular y sistemas vivos",
+    landing_demo_course2: "Historia mundial",
+    landing_demo_course2_body: "La Revolución Industrial",
+    landing_demo_course_meta: "Profesora: María Torres",
+    landing_demo_prompt:
+      "Revisa si hay tareas pendientes en Biología 10.",
+    landing_demo_prompt_lead: "…tareas en Biología ",
+    landing_demo_action1: "Abriendo Biología 10",
+    landing_demo_action2: "Viendo las tareas",
+    landing_demo_reply: "Revisé Biología 10. No hay tareas pendientes en este momento.",
+    landing_demo_overview: "Resumen",
+    landing_demo_empty_title: "No hay tareas pendientes",
+    landing_demo_empty_body: "Todo en este curso está al día.",
+    landing_cap_kicker: "Un espacio conectado",
+    landing_cap_title: "Lo esencial, trabajando en conjunto.",
+    landing_cap_body:
+      "Las herramientas de enseñanza y aprendizaje comparten el mismo contexto para mantener todo organizado y permitir que el asistente realmente ayude.",
+    landing_cap_courses_title: "Cursos",
+    landing_cap_courses_body:
+      "Organiza cada clase, sus integrantes y sus materiales en un espacio claro.",
+    landing_cap_assignments_title: "Tareas",
+    landing_cap_assignments_body:
+      "Crea actividades, define fechas de entrega y conecta los envíos con el curso correcto.",
+    landing_cap_tests_title: "Exámenes",
+    landing_cap_tests_body:
+      "Crea, publica y gestiona evaluaciones sin saltar entre herramientas desconectadas.",
+    landing_cap_grades_title: "Calificaciones",
+    landing_cap_grades_body:
+      "Revisa entregas, deja comentarios útiles y mantén los resultados fáciles de encontrar.",
+    landing_cap_files_title: "Archivos",
+    landing_cap_files_body:
+      "Sube, organiza, busca y comparte materiales del curso desde un solo lugar.",
+    landing_cap_announcements_title: "Anuncios",
+    landing_cap_announcements_body:
+      "Mantén a todos informados con novedades dentro del contexto de su curso.",
+    landing_benefits_kicker: "Por qué Desk",
+    landing_benefits_title: "Menos gestión. Más enseñanza y aprendizaje.",
+    landing_pricing_kicker: "Un solo plan",
+    landing_pricing_body:
+      "Todas las herramientas esenciales y el asistente de Desk, con facturación simple para tu institución.",
+    landing_final_title: "¿Listo para dejar atrás el trabajo tedioso?",
+    landing_final_body:
+      "Reúne los cursos, materiales y tareas de tu institución en Desk.",
+    landing_footer_body:
+      "Un espacio tranquilo y conectado para enseñar, aprender y hacer las cosas.",
+    landing_footer_nav_label: "Enlaces de la página de inicio",
     feat1_title: "Todo en un solo lugar",
     feat1_body:
       "Cursos, trabajos, exámenes, notas, archivos y anuncios para profesores y estudiantes.",
@@ -808,7 +928,7 @@ export const dict = {
       "No es un chatbot. Solo di lo que necesitas y listo: desde publicar materiales de estudio hasta trazar al instante una ruta de aprendizaje.",
     feat3_title: "Hecho para ayudarte, no para estresarte",
     feat3_body:
-      "Sin manuales ni menús que memorizar. Habla con tu asistente y concentrate en enseñar y aprender.",
+      "Sin manuales ni menús que memorizar. Habla con tu asistente y concéntrate en enseñar y aprender.",
     pricing_title: "Precio simple",
     per_month: "/estudiante al mes",
     billed_to_org: "Se factura a su institución.",

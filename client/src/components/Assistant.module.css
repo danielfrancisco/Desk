@@ -173,19 +173,34 @@
 
 .inputRow {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   padding: 0.7rem;
   border-top: 1px solid var(--border);
 }
 
 .send {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: none;
   background: var(--brand);
   color: #fff;
-  border-radius: var(--radius);
-  padding: 0 1rem;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--brand) 24%, transparent);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.send:hover:not(:disabled) {
+  background: var(--brand-dark);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand) 34%, transparent);
 }
 .send:disabled {
   opacity: 0.5;
   cursor: default;
+  box-shadow: none;
 }

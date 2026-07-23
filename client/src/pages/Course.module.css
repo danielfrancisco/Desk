@@ -172,6 +172,40 @@
   color: var(--text-muted);
 }
 
+.assignmentEmpty {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  margin-top: 0.5rem;
+  padding: 2.5rem 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  text-align: center;
+}
+
+.assignmentEmptyIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 0.9rem;
+  border-radius: 50%;
+  color: var(--success-text);
+  background: var(--success-soft);
+  font-weight: 700;
+}
+
+.assignmentEmpty strong {
+  color: var(--text);
+}
+
+.assignmentEmpty p {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
 .list {
   list-style: none;
   margin: 0;

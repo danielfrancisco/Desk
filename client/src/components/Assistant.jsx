@@ -301,8 +301,14 @@ export default function Assistant() {
               placeholder={t("assistant_ph")}
               disabled={busy}
             />
-            <button type="submit" className={styles.send} disabled={busy || !input.trim()}>
-              {t("send")}
+            <button
+              type="submit"
+              className={styles.send}
+              disabled={busy || !input.trim()}
+              aria-label={t("send")}
+              title={t("send")}
+            >
+              <span aria-hidden="true">↑</span>
             </button>
           </form>
         </div>
