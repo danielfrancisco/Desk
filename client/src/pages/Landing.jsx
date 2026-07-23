@@ -181,7 +181,7 @@ export default function Landing() {
               <div className={styles.assistantInput}>
                 <span className={styles.inputTextArea}>
                   <span className={styles.inputDraft}>
-                    {t("landing_demo_prompt_lead")}<span className={styles.inputDraftTail}>10.</span>
+                    {t("landing_demo_prompt_lead")}<span className={styles.inputDraftTail}>?</span>
                     <i className={styles.typingCursor} aria-hidden="true" />
                   </span>
                   <span className={styles.inputPlaceholder}>{t("assistant_ph")}</span>

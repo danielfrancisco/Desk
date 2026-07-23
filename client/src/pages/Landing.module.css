@@ -308,11 +308,11 @@
 }
 
 @keyframes coursesScreenCycle {
-  0%, 43% {
+  0%, 28% {
     opacity: 1;
     transform: translateX(0);
   }
-  50%, 86% {
+  35%, 86% {
     opacity: 0;
     transform: translateX(-28px);
   }
@@ -327,11 +327,11 @@
 }
 
 @keyframes assignmentsScreenCycle {
-  0%, 44% {
+  0%, 29% {
     opacity: 0;
     transform: translateX(28px);
   }
-  51%, 86% {
+  36%, 86% {
     opacity: 1;
     transform: translateX(0);
   }
@@ -392,12 +392,12 @@
 }
 
 @keyframes biologyCourseFocus {
-  0%, 35%, 52%, 100% {
+  0%, 27%, 41%, 100% {
     border-color: var(--border);
     box-shadow: var(--shadow);
     transform: translateY(0);
   }
-  39%, 47% {
+  30%, 37% {
     border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 13%, transparent),
       var(--shadow-lg);
@@ -487,10 +487,10 @@
 }
 
 @keyframes tabUnderlineIn {
-  0%, 48% {
+  0%, 34% {
     transform: scaleX(0);
   }
-  56%, 86% {
+  42%, 86% {
     transform: scaleX(1);
   }
   94%, 100% {
@@ -685,7 +685,7 @@
   border: 1px solid var(--border);
   border-radius: 9px;
   color: var(--text-muted);
-  font-size: 0.66rem;
+  font-size: 0.72rem;
 }
 
 .inputTextArea {
@@ -704,11 +704,12 @@
   inset: 0;
   display: block;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .inputDraft {
+  color: var(--text);
+  font-weight: 500;
   animation: inputDraftCycle 11s linear infinite;
 }
 
@@ -781,7 +782,7 @@
     width: 0;
   }
   9%, 15% {
-    width: 3ch;
+    width: 1ch;
   }
   19%, 100% {
     width: 0;
