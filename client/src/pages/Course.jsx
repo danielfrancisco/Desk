@@ -83,11 +83,15 @@ function Assignments({ courseId, isTeacher }) {
       {error && <p className={styles.error}>{error}</p>}
       {!items && <p>{t("loading")}</p>}
       {items?.length === 0 && (
-        <div className={styles.assignmentEmpty}>
-          <span className={styles.assignmentEmptyIcon} aria-hidden="true">✓</span>
-          <strong>{t("no_assignments")}</strong>
-          <p>{t("no_assignments_hint")}</p>
-        </div>
+        isTeacher ? (
+          <p className={styles.empty}>{t("no_assignments_teacher")}</p>
+        ) : (
+          <div className={styles.assignmentEmpty}>
+            <span className={styles.assignmentEmptyIcon} aria-hidden="true">✓</span>
+            <strong>{t("no_assignments")}</strong>
+            <p>{t("no_assignments_hint")}</p>
+          </div>
+        )
       )}
       <ul className={styles.list}>
         {items?.map((a) => (

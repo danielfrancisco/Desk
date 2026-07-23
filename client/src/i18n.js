@@ -190,6 +190,7 @@ export const dict = {
     instructions_ph: "Instructions",
     points_ph: "Points",
     no_assignments: "No pending assignments",
+    no_assignments_teacher: "No assignments yet.",
     no_assignments_hint: "Everything in this course is up to date.",
     no_due_date: "No due date",
     pts: "pts",
@@ -371,9 +372,9 @@ export const dict = {
     landing_nav_demo: "Product",
     landing_nav_features: "Features",
     landing_demo_kicker: "See Desk in action",
-    landing_demo_title: "Ask once. Move the whole class forward.",
+    landing_demo_title: "Fewer steps. Faster results.",
     landing_demo_body:
-      "Desk’s assistant works across your courses, turning everyday requests into completed work while you stay in control.",
+      "Desk’s assistant works across your courses, turning everyday requests into completed work.",
     landing_demo_alt:
       "Desk dashboard showing the assistant navigating to Biology assignments and checking pending work",
     landing_demo_workspace: "Workspace",
@@ -381,7 +382,7 @@ export const dict = {
     landing_demo_new_course: "+ New course",
     landing_demo_course1: "Biology",
     landing_demo_course1_body: "Cell structure and living systems",
-    landing_demo_course2: "World History",
+    landing_demo_course2: "History",
     landing_demo_course2_body: "The Industrial Revolution",
     landing_demo_course_meta: "Teacher: Maria Torres",
     landing_demo_prompt:
@@ -415,23 +416,23 @@ export const dict = {
     landing_cap_announcements_title: "Announcements",
     landing_cap_announcements_body:
       "Keep everyone informed with updates delivered in the context of their course.",
-    landing_benefits_kicker: "Why Desk",
+    landing_benefits_kicker: "Why Desk?",
     landing_benefits_title: "Less managing. More teaching and learning.",
     landing_pricing_kicker: "One plan",
     landing_pricing_body:
       "Every core learning tool and the Desk assistant, with straightforward institution billing.",
-    landing_final_title: "Ready to leave the busywork behind?",
+    landing_final_title: "Ready to simplify academic workflows?",
     landing_final_body:
-      "Bring your institution’s courses, materials and assignments together in Desk.",
+      "No complexity, no steep learning curve just a quiet, unified space.",
     landing_footer_body:
-      "A calmer, connected workspace for teaching, learning and getting things done.",
+      "A calmer, connected workspace to teach, learn and streamline work",
     landing_footer_nav_label: "Landing page links",
     feat1_title: "Everything in one place",
     feat1_body:
       "Courses, assignments, tests, grades, files and announcements for teachers and students.",
     feat2_title: "An assistant that takes action",
     feat2_body:
-      "Not a chatbot. Just say what you need and watch it get done—from deploying lesson materials to instantly mapping out a learning path.",
+      "Not a chatbot. Just say what you need and watch it get done from deploying lesson materials to instantly mapping out a learning path.",
     feat3_title: "Built to help you, not to stress you out",
     feat3_body:
       "No manuals, no menus to memorize. Talk to your assistant and focus on teaching and learning.",
@@ -688,6 +689,7 @@ export const dict = {
     instructions_ph: "Instrucciones",
     points_ph: "Puntos",
     no_assignments: "No hay trabajos pendientes",
+    no_assignments_teacher: "Aún no hay trabajos.",
     no_assignments_hint: "Todo en este curso está al día.",
     no_due_date: "Sin fecha de entrega",
     pts: "pts",
@@ -865,9 +867,9 @@ export const dict = {
     landing_nav_demo: "Producto",
     landing_nav_features: "Funciones",
     landing_demo_kicker: "Desk en acción",
-    landing_demo_title: "Pídelo una vez. Haz avanzar a toda la clase.",
+    landing_demo_title: "Menos pasos. mas resultados.",
     landing_demo_body:
-      "El asistente de Desk trabaja en todos tus cursos y convierte solicitudes cotidianas en trabajo terminado, siempre bajo tu control.",
+      "El asistente de Desk trabaja en todos tus cursos y convierte solicitudes cotidianas en trabajo terminado.",
     landing_demo_alt:
       "Panel de Desk mostrando al asistente navegando a las tareas de Biología y revisando trabajos pendientes",
     landing_demo_workspace: "Espacio de trabajo",
@@ -875,11 +877,11 @@ export const dict = {
     landing_demo_new_course: "+ Nuevo curso",
     landing_demo_course1: "Biología",
     landing_demo_course1_body: "Estructura celular y sistemas vivos",
-    landing_demo_course2: "Historia mundial",
+    landing_demo_course2: "Historia",
     landing_demo_course2_body: "La Revolución Industrial",
     landing_demo_course_meta: "Profesora: María Torres",
     landing_demo_prompt:
-      "¿Hay tareas pendientes en Biología?",
+      "Hay tareas pendientes en Biología?",
     landing_demo_prompt_lead: "¿Hay tareas pendientes en Biología",
     landing_demo_action1: "Abriendo Biología",
     landing_demo_action2: "Viendo las tareas",
@@ -909,16 +911,16 @@ export const dict = {
     landing_cap_announcements_title: "Anuncios",
     landing_cap_announcements_body:
       "Mantén a todos informados con novedades dentro del contexto de su curso.",
-    landing_benefits_kicker: "Por qué Desk",
+    landing_benefits_kicker: "Por qué Desk?",
     landing_benefits_title: "Menos gestión. Más enseñanza y aprendizaje.",
     landing_pricing_kicker: "Un solo plan",
     landing_pricing_body:
       "Todas las herramientas esenciales y el asistente de Desk, con facturación simple para tu institución.",
-    landing_final_title: "¿Listo para dejar atrás el trabajo tedioso?",
+    landing_final_title: "Listo para simplificar el trabajo académico?",
     landing_final_body:
-      "Reúne los cursos, materiales y tareas de tu institución en Desk.",
+      "Sin complejidad ni curvas de aprendizaje largas: solo un espacio sencillo y unificado.",
     landing_footer_body:
-      "Un espacio tranquilo y conectado para enseñar, aprender y hacer las cosas.",
+      "Un espacio simple y conectado para enseñar y aprender.",
     landing_footer_nav_label: "Enlaces de la página de inicio",
     feat1_title: "Todo en un solo lugar",
     feat1_body:

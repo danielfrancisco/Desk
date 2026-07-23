@@ -644,11 +644,11 @@
 }
 
 @keyframes assistantReplyCycle {
-  0%, 58% {
+  0%, 44% {
     opacity: 0;
     transform: translateY(6px);
   }
-  64%, 88% {
+  50%, 78% {
     opacity: 1;
     transform: translateY(0);
   }
@@ -907,15 +907,6 @@
 .feature:hover {
   transform: translateY(-3px);
   box-shadow: var(--shadow-lg);
-}
-
-.featureNumber {
-  display: block;
-  margin-bottom: 1.2rem;
-  color: var(--primary);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
 }
 
 .feature h3 {

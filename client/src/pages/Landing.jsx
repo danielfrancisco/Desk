@@ -220,7 +220,6 @@ export default function Landing() {
         <div className={styles.features}>
           {[1, 2, 3].map((n) => (
             <article key={n} className={styles.feature}>
-              <span className={styles.featureNumber} aria-hidden="true">0{n}</span>
               <h3>{t(`feat${n}_title`)}</h3>
               <p>{t(`feat${n}_body`)}</p>
             </article>
