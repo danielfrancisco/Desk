@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api, getToken, downloadFile } from "../api.js";
 import { useAuth } from "../auth.jsx";
-import { useT } from "../settings.jsx";
+import { useSettings } from "../settings.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import styles from "./Assistant.module.css";
 
@@ -54,9 +54,29 @@ function renderInline(text, keyBase) {
   return parts;
 }
 
-const humanizeTool = (name) => name.replace(/_/g, " ");
+const toolLabel = (name, t) => {
+  const key = `assistant_tool_${name}`;
+  const translated = t(key);
+  return translated === key ? t("assistant_tool_working") : translated;
+};
 
-function Message({ msg }) {
+function CloseIcon() {
+  return (
+    <svg className={styles.buttonIcon} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m6 6 12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg className={styles.buttonIcon} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m5 12 7-7 7 7M12 5v14" />
+    </svg>
+  );
+}
+
+function Message({ msg, t }) {
   if (msg.role === "user") {
     return (
       <div className={styles.userMsg}>
@@ -71,12 +91,25 @@ function Message({ msg }) {
     <div className={styles.botMsg}>
       {msg.chips?.length > 0 && (
         <div className={styles.chips}>
-          {msg.chips.map((c, i) => (
-            <span key={i} className={c.ok === false ? styles.chipError : styles.chip}>
-              {c.ok === undefined ? <span className={styles.chipSpinner} /> : c.ok ? "✓" : "✕"}{" "}
-              {humanizeTool(c.tool)}
-            </span>
-          ))}
+          {msg.chips.map((c, i) => {
+            const label = toolLabel(c.tool, t);
+            const status =
+              c.ok === undefined
+                ? t("assistant_tool_status_running")
+                : c.ok
+                  ? t("assistant_tool_status_completed")
+                  : t("assistant_tool_status_failed");
+            return (
+              <span
+                key={i}
+                className={c.ok === false ? styles.chipError : styles.chip}
+                aria-label={`${label}: ${status}`}
+              >
+                {c.ok === undefined && <span className={styles.chipSpinner} aria-hidden="true" />}
+                {label}
+              </span>
+            );
+          })}
         </div>
       )}
       {msg.content.split("\n").map((line, i) => (
@@ -89,12 +122,22 @@ function Message({ msg }) {
 // The assistant can drive the UI: when its turn includes a successful `navigate`
 // tool call, route the user straight to that page (zero-click navigation).
 const NAV_ROUTES = {
-  course: (id) => `/courses/${id}`,
+  course: (id, input) => {
+    const section = ["assignments", "files", "content", "announcements", "people"].includes(input?.section)
+      ? input.section
+      : null;
+    return `/courses/${id}${section ? `?tab=${encodeURIComponent(section)}` : ""}`;
+  },
   assignment: (id) => `/assignments/${id}`,
   file: (id) => `/files/${id}`,
   meeting: (id) => `/meetings/${id}`,
   home: () => "/",
 };
+
+function navPathFromInput(input) {
+  const build = NAV_ROUTES[input?.target];
+  return build ? build(input?.id, input) : null;
+}
 
 function navPathFromActions(actions) {
   if (!Array.isArray(actions)) return null;
@@ -102,8 +145,7 @@ function navPathFromActions(actions) {
   for (let i = actions.length - 1; i >= 0; i -= 1) {
     const a = actions[i];
     if (a.tool === "navigate" && a.ok) {
-      const build = NAV_ROUTES[a.input?.target];
-      if (build) return build(a.input?.id);
+      return navPathFromInput(a.input);
     }
   }
   return null;
@@ -164,9 +206,10 @@ async function readSse(res, on) {
 }
 
 export default function Assistant() {
-  const t = useT();
+  const { t, lang } = useSettings();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -229,7 +272,10 @@ export default function Assistant() {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({
+          messages: history,
+          context: { pathname: location.pathname, language: lang },
+        }),
       });
       if (!res.ok || !res.headers.get("content-type")?.includes("text/event-stream")) {
         const data = await res.json().catch(() => null);
@@ -237,6 +283,7 @@ export default function Assistant() {
       }
       let finalActions = [];
       let failed = null;
+      let navigatedDuringTurn = null;
       await readSse(res, (event, data) => {
         if (event === "text") {
           patchLast((m) => ({ ...m, content: m.content + data.delta }));
@@ -249,6 +296,12 @@ export default function Assistant() {
             if (idx !== -1) chips[idx] = { ...chips[idx], ok: data.ok };
             return { ...m, chips };
           });
+        } else if (event === "ui_navigation") {
+          const dest = navPathFromInput(data);
+          if (dest) {
+            navigatedDuringTurn = dest;
+            navigate(dest);
+          }
         } else if (event === "done") {
           finalActions = data.actions || [];
         } else if (event === "error") {
@@ -264,11 +317,11 @@ export default function Assistant() {
       const confirm = finalActions.find((a) => a.confirm)?.confirm;
       if (confirm && CONFIRM_KINDS[confirm.kind]) setPendingConfirm(confirm);
       const dest = navPathFromActions(finalActions);
-      if (dest) navigate(dest);
+      if (dest && dest !== navigatedDuringTurn) navigate(dest);
     } catch (err) {
       patchLast((m) => ({
         ...m,
-        content: m.content ? `${m.content}\n\nSorry — ${err.message}` : `Sorry — ${err.message}`,
+        content: m.content ? `${m.content}\n\n${t("assistant_error")}` : t("assistant_error"),
       }));
     } finally {
       setBusy(false);
@@ -281,8 +334,8 @@ export default function Assistant() {
         <div className={styles.panel} ref={panelRef}>
           <div className={styles.panelHeader}>
             <span>{t("assistant_title")}</span>
-            <button className={styles.close} onClick={() => setOpen(false)} aria-label="Close assistant">
-              ×
+            <button className={styles.close} onClick={() => setOpen(false)} aria-label={t("assistant_close")}>
+              <CloseIcon />
             </button>
           </div>
           <div className={styles.messages} ref={scrollRef}>
@@ -290,7 +343,7 @@ export default function Assistant() {
               <p className={styles.hint}>{t("assistant_hint")}</p>
             )}
             {messages.map((m, i) => (
-              <Message key={i} msg={m} />
+              <Message key={i} msg={m} t={t} />
             ))}
             {busy && <p className={styles.hint}>{t("thinking")}</p>}
           </div>
@@ -308,7 +361,7 @@ export default function Assistant() {
               aria-label={t("send")}
               title={t("send")}
             >
-              <span aria-hidden="true">↑</span>
+              <SendIcon />
             </button>
           </form>
         </div>
@@ -317,9 +370,9 @@ export default function Assistant() {
         ref={fabRef}
         className={styles.fab}
         onClick={() => setOpen((o) => !o)}
-        aria-label="Toggle assistant"
+        aria-label={open ? t("assistant_close") : t("assistant_open")}
       >
-        {open ? "×" : "✦"}
+        {open ? <CloseIcon /> : <span className={styles.launchSpark} aria-hidden="true">✦</span>}
       </button>
 
       {pendingConfirm && CONFIRM_KINDS[pendingConfirm.kind] && (() => {

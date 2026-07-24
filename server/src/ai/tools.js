@@ -22,7 +22,7 @@ export const toolDefinitions = [
   {
     name: "search_files",
     description:
-      "Search course files by name or description. Call this when the user is looking for a file, document, slides, or other course material. Returns matching files with ids; the user can download a file at /files/<id>.",
+      "Search course files by name or description. Call this when the user is looking for a file, document, slides, or other course material. An empty query lists files, and kind can restrict the result to the Files or Class content tab. Returns matching files with ids; the user can download a file at /files/<id>.",
     input_schema: {
       type: "object",
       properties: {
@@ -33,6 +33,11 @@ export const toolDefinitions = [
         course_id: {
           type: "integer",
           description: "Restrict the search to one course. Omit to search every course the user belongs to.",
+        },
+        kind: {
+          type: "string",
+          enum: ["file", "material"],
+          description: "Restrict to regular course files or class-content materials. Omit to search both.",
         },
       },
       required: ["query"],
@@ -103,6 +108,19 @@ export const toolDefinitions = [
     },
   },
   {
+    name: "list_course_people",
+    description:
+      "List the teacher and enrolled students in a course. Use this for read-only questions about the course roster, teacher, students, classmates, or enrollment.",
+    input_schema: {
+      type: "object",
+      properties: {
+        course_id: { type: "integer" },
+      },
+      required: ["course_id"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "create_assignment",
     description:
       "Create an assignment in a course. Teachers only. This opens an in-app confirmation the teacher must accept before anything is created (tests start unpublished either way).",
@@ -141,7 +159,7 @@ export const toolDefinitions = [
   {
     name: "navigate",
     description:
-      "Open a page in the Desk interface for the user — true zero-click navigation, the page opens immediately on their screen. Call this whenever the user asks to open, go to, take me to, show, view, or join a course, assignment, file, or meeting, instead of describing where to click or handing them a link. Resolve names to ids first if needed (e.g. list_my_courses, list_assignments, list_meetings). To join a meeting, navigate to its meeting page.",
+      "Open the relevant page in the Desk interface for the user. For every request scoped to exactly one course, call this even if the request is informational rather than an explicit command to open something. Set target='course' and choose the matching section, or navigate directly to a concrete assignment, file, or meeting when that is the better destination. Resolve names to ids first.",
     input_schema: {
       type: "object",
       properties: {
@@ -153,6 +171,12 @@ export const toolDefinitions = [
         id: {
           type: "integer",
           description: "Id of the course, assignment, file, or meeting to open. Omit only when target is 'home'.",
+        },
+        section: {
+          type: "string",
+          enum: ["assignments", "files", "content", "announcements", "people"],
+          description:
+            "Course tab to open. Use only with target='course': assignments for homework/tests/deadlines/grades, files for documents, content for class materials/slides, announcements for announcements/meetings, or people for the roster.",
         },
       },
       required: ["target"],
@@ -507,23 +531,27 @@ const handlers = {
     return rows;
   },
 
-  async search_files(user, { query: q, course_id }) {
+  async search_files(user, { query: q, course_id, kind }) {
     if (course_id) await assertCourseAccess(user, course_id);
-    const params = [user.id, `%${q}%`];
-    let courseFilter = "";
+    const params = [user.id, `%${String(q || "").trim()}%`];
+    const filters = [];
     if (course_id) {
       params.push(course_id);
-      courseFilter = "AND f.course_id = $3";
+      filters.push(`f.course_id = $${params.length}`);
+    }
+    if (kind) {
+      params.push(kind);
+      filters.push(`f.kind = $${params.length}`);
     }
     const { rows } = await query(
-      `SELECT f.id, f.original_name, f.description, f.mime_type, f.created_at,
+      `SELECT f.id, f.original_name, f.description, f.mime_type, f.kind, f.created_at,
               c.name AS course_name, c.id AS course_id
        FROM files f
        JOIN courses c ON c.id = f.course_id
        LEFT JOIN enrollments e ON e.course_id = c.id AND e.user_id = $1
        WHERE (c.teacher_id = $1 OR e.user_id IS NOT NULL)
          AND (f.original_name ILIKE $2 OR f.description ILIKE $2)
-         ${courseFilter}
+         ${filters.length ? `AND ${filters.join(" AND ")}` : ""}
        ORDER BY f.created_at DESC
        LIMIT 25`,
       params
@@ -742,6 +770,35 @@ const handlers = {
     return rows;
   },
 
+  async list_course_people(user, { course_id }) {
+    await assertCourseAccess(user, course_id);
+    const [courseResult, studentsResult] = await Promise.all([
+      query(
+        `SELECT c.id, c.name, u.id AS teacher_id, u.name AS teacher_name, u.email AS teacher_email
+         FROM courses c JOIN users u ON u.id = c.teacher_id
+         WHERE c.id = $1`,
+        [course_id]
+      ),
+      query(
+        `SELECT u.id, u.name, u.email
+         FROM enrollments e JOIN users u ON u.id = e.user_id
+         WHERE e.course_id = $1
+         ORDER BY u.name`,
+        [course_id]
+      ),
+    ]);
+    const course = courseResult.rows[0];
+    return {
+      course: { id: course.id, name: course.name },
+      teacher: {
+        id: course.teacher_id,
+        name: course.teacher_name,
+        email: course.teacher_email,
+      },
+      students: studentsResult.rows,
+    };
+  },
+
   // Client-confirmed: creating an assignment makes it (or, for a test, will
   // eventually make it) student-visible, so the write goes through
   // POST /courses/:id/assignments only after the teacher accepts the in-app
@@ -794,8 +851,12 @@ const handlers = {
   // Resolves a navigation target to a UI path, enforcing the same access checks
   // as every other tool — the assistant can never open a page the user couldn't
   // reach themselves. The client reads this from the turn's `actions` and routes.
-  async navigate(user, { target, id }) {
-    if (target === "home") return { navigated: true, target, id: null };
+  async navigate(user, { target, id, section }) {
+    const courseSections = new Set(["assignments", "files", "content", "announcements", "people"]);
+    if (section !== undefined && (target !== "course" || !courseSections.has(section))) {
+      throw new Error(`Section '${section}' is only valid for course navigation, not target '${target}'.`);
+    }
+    if (target === "home") return { navigated: true, target, id: null, section: null };
 
     const resourceId = Number(id);
     if (!Number.isInteger(resourceId)) {
@@ -820,7 +881,7 @@ const handlers = {
       throw new Error(`Unknown navigation target: ${target}`);
     }
 
-    return { navigated: true, target, id: resourceId };
+    return { navigated: true, target, id: resourceId, section: section || null };
   },
 
   async list_meetings(user, { course_id, upcoming_only } = {}) {

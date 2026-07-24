@@ -164,16 +164,14 @@ export default function Landing() {
             </div>
             <div className={styles.assistantMock}>
               <div className={styles.assistantHeader}>
-                <span className={styles.assistantSpark}>✦</span>
                 {t("assistant_title")}
-                <span className={styles.assistantOnline} />
               </div>
               <div className={styles.assistantMessages}>
                 <p className={styles.mockUserMessage}>{t("landing_demo_prompt")}</p>
                 <div className={styles.mockAssistantMessage}>
                   <div className={styles.actionChips}>
-                    <span>✓ {t("landing_demo_action1")}</span>
-                    <span>✓ {t("landing_demo_action2")}</span>
+                    <span>{t("landing_demo_action1")}</span>
+                    <span>{t("landing_demo_action2")}</span>
                   </div>
                   <p>{t("landing_demo_reply")}</p>
                 </div>

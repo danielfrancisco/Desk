@@ -343,6 +343,40 @@ test("assistant tools enforce the same data rules (in-process)", async () => {
   const listed = await executeTool(studentUser, "list_assignments", { course_id: courseId });
   assert.ok(!listed.some((a) => a.id === finalId), "unpublished test hidden from the student tool");
 
+  const materials = await executeTool(studentUser, "search_files", {
+    query: "",
+    course_id: courseId,
+    kind: "material",
+  });
+  assert.ok(Array.isArray(materials), "the preflight can list a course's class-content materials");
+
+  const people = await executeTool(studentUser, "list_course_people", { course_id: courseId });
+  assert.equal(people.course.id, courseId);
+  assert.equal(people.teacher.id, teacher.user.id);
+  assert.ok(people.students.some((person) => person.id === student.user.id));
+
+  const navigated = await executeTool(studentUser, "navigate", {
+    target: "course",
+    id: courseId,
+    section: "files",
+  });
+  assert.deepEqual(navigated, {
+    navigated: true,
+    target: "course",
+    id: courseId,
+    section: "files",
+  });
+  await assert.rejects(
+    () =>
+      executeTool(studentUser, "navigate", {
+        target: "assignment",
+        id: homeworkId,
+        section: "files",
+      }),
+    /only valid for course navigation.*assignment/i,
+    "course sections cannot be attached to resource navigation"
+  );
+
   const subRow = await dbq("SELECT id, grade FROM submissions WHERE assignment_id = $1", [homeworkId]);
   const gradeResult = await executeTool(teacherUser, "grade_submission", {
     submission_id: subRow.rows[0].id,
@@ -638,6 +672,16 @@ test("AI chat is absent without an API key; health says so", async () => {
   assert.equal(status.data.enabled, false);
   const chat = await post("/ai/chat", { messages: [{ role: "user", content: "hi" }] }, { token: student.token });
   assert.equal(chat.status, 404);
+
+  const stats = await get("/ai/preflight-stats", { token: orgA.token });
+  assert.equal(stats.status, 200);
+  assert.equal(stats.data.preflight.total, 0);
+  assert.equal(stats.data.preflight.resets_on_restart, true);
+  assert.equal(
+    (await get("/ai/preflight-stats", { token: student.token })).status,
+    403,
+    "only organization admins can inspect aggregate assistant metrics"
+  );
 });
 
 test("no token, no API", async () => {

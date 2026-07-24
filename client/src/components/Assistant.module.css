@@ -1,4 +1,6 @@
 .fab {
+  display: grid;
+  place-items: center;
   position: fixed;
   bottom: 2.25rem;
   right: 4.25rem;
@@ -15,6 +17,10 @@
 .fab:hover {
   transform: scale(1.06);
   box-shadow: 0 6px 22px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+.launchSpark {
+  font-size: 1.4rem;
+  line-height: 1;
 }
 
 .panel {
@@ -79,11 +85,21 @@
 }
 
 .close {
+  display: grid;
+  place-items: center;
   background: none;
   border: none;
   color: #fff;
-  font-size: 1.3rem;
-  line-height: 1;
+  padding: 0.2rem;
+}
+.buttonIcon {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .messages {
@@ -139,23 +155,26 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.72rem;
-  padding: 0.12rem 0.5rem;
+  padding: 0.2rem 0.45rem;
   border-radius: 999px;
-  background: var(--brand-soft);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  text-transform: capitalize;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.chip {
+  border: 1px solid var(--success-border);
+  color: var(--success-text);
+  background: var(--success-soft);
 }
 .chipError {
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--border));
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   color: var(--danger);
 }
 .chipSpinner {
   width: 0.6rem;
   height: 0.6rem;
-  border: 2px solid var(--border);
-  border-top-color: var(--brand);
+  border: 2px solid var(--success-border);
+  border-top-color: var(--success-text);
   border-radius: 50%;
   animation: chipSpin 0.7s linear infinite;
 }

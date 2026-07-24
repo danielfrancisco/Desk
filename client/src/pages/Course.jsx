@@ -651,15 +651,15 @@ function EditCourseModal({ course, onClose, onSaved }) {
 
 export default function Course() {
   const { courseId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { t } = useSettings();
   const [course, setCourse] = useState(null);
   const [error, setError] = useState("");
   const [showEdit, setShowEdit] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-  const initialTab = searchParams.get("tab");
-  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : "assignments");
+  const requestedTab = searchParams.get("tab");
+  const tab = TABS.includes(requestedTab) ? requestedTab : "assignments";
 
   useEffect(() => {
     api
@@ -721,7 +721,7 @@ export default function Course() {
           <button
             key={name}
             className={name === tab ? styles.tabActive : styles.tab}
-            onClick={() => setTab(name)}
+            onClick={() => setSearchParams(name === "assignments" ? {} : { tab: name })}
           >
             {t(`tab_${name}`)}
           </button>
